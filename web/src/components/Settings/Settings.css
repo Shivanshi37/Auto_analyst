@@ -1,0 +1,181 @@
+/* ===================================================================
+   Settings.css
+   =================================================================== */
+
+.settings__tabs {
+  display: flex;
+  gap: var(--space-1);
+  margin: calc(var(--space-5) * -1) calc(var(--space-5) * -1) var(--space-5);
+  padding: var(--space-2) var(--space-5) 0;
+  border-bottom: 1px solid var(--border-subtle);
+  overflow-x: auto;
+  position: sticky;
+  top: calc(var(--space-5) * -1);
+  background: var(--bg-elevated);
+  z-index: 1;
+}
+
+.settings__tab {
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  transition: color var(--duration-fast), border-color var(--duration-fast);
+}
+
+.settings__tab:hover {
+  color: var(--text-primary);
+}
+
+.settings__tab--active {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+
+.settings__section {
+  margin-bottom: var(--space-6);
+}
+
+.settings__section:last-child {
+  margin-bottom: 0;
+}
+
+.settings__section-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-tertiary);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.settings__section-desc {
+  margin-bottom: var(--space-4);
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+  line-height: 1.65;
+}
+
+/* Marks a control the backend does not accept. */
+.settings__inactive {
+  position: relative;
+  padding: var(--space-4);
+  background: var(--bg-inset);
+  border: 1px dashed var(--border-default);
+  border-radius: var(--radius-md);
+}
+
+.settings__inactive-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+  padding: var(--space-3);
+  font-size: var(--text-xs);
+  line-height: 1.6;
+  color: var(--text-secondary);
+  background: var(--warning-soft);
+  border-radius: var(--radius-sm);
+}
+
+.settings__inactive-banner strong {
+  color: var(--text-primary);
+}
+
+.settings__inactive-icon {
+  flex-shrink: 0;
+  color: var(--warning);
+  margin-top: 1px;
+}
+
+.settings__inactive .field {
+  opacity: 0.72;
+}
+
+.settings__key-row {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-start;
+}
+
+.settings__key-row .input {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+
+.settings__status {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  margin-top: var(--space-3);
+  font-size: var(--text-xs);
+  border-radius: var(--radius-md);
+}
+
+.settings__status--online {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.settings__status--offline,
+.settings__status--unauthorized {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.settings__status--checking,
+.settings__status--unknown {
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+}
+
+.settings__danger {
+  padding: var(--space-4);
+  background: var(--danger-soft);
+  border-radius: var(--radius-md);
+}
+
+.settings__danger-title {
+  margin-bottom: var(--space-1);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--danger);
+}
+
+.settings__danger-text {
+  margin-bottom: var(--space-3);
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  line-height: 1.6;
+}
+
+.settings__about-row {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-2) 0;
+  font-size: var(--text-xs);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.settings__about-row:last-child {
+  border-bottom: none;
+}
+
+.settings__about-key {
+  color: var(--text-tertiary);
+}
+
+.settings__about-value {
+  font-family: var(--font-mono);
+  color: var(--text-secondary);
+  text-align: right;
+  word-break: break-all;
+}

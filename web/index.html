@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="description" content="Auto-Analyst — Multi-Agent Conversational Research & Decision Intelligence" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Auto-Analyst</title>
+    <script>
+      /* Apply the persisted theme before first paint to avoid a flash. */
+      (function () {
+        try {
+          var stored = localStorage.getItem('auto-analyst:theme')
+          var theme = stored && stored !== 'system'
+            ? stored
+            : (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+          document.documentElement.setAttribute('data-theme', theme)
+        } catch (e) {
+          document.documentElement.setAttribute('data-theme', 'light')
+        }
+      })()
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

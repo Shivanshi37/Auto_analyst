@@ -1,0 +1,226 @@
+/* ===================================================================
+   Pipeline.css — multi-agent stage visualisation
+   =================================================================== */
+
+.pipeline {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+  overflow: hidden;
+}
+
+.pipeline__header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.pipeline__title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.pipeline__spacer {
+  flex: 1;
+}
+
+.pipeline__summary {
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Progress rail */
+.pipeline__rail {
+  height: 2px;
+  background: var(--border-subtle);
+  overflow: hidden;
+}
+
+.pipeline__rail-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--accent), var(--accent-hover));
+  transition: width var(--duration-slow) var(--ease-out);
+}
+
+.pipeline__rail-fill--live {
+  background: linear-gradient(
+    90deg,
+    var(--accent) 0%,
+    var(--accent-hover) 50%,
+    var(--accent) 100%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.4s linear infinite;
+}
+
+/* --- stage list --- */
+.pipeline__stages {
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-2) 0;
+}
+
+.stage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-4);
+  transition: background var(--duration-fast);
+}
+
+.stage:hover {
+  background: var(--bg-hover);
+}
+
+/* Connector line between stage markers. */
+.stage::before {
+  content: '';
+  position: absolute;
+  left: calc(var(--space-4) + 9px);
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--border-subtle);
+}
+
+.stage:first-child::before {
+  top: 50%;
+}
+
+.stage:last-child::before {
+  bottom: 50%;
+}
+
+.stage__marker {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 19px;
+  height: 19px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--bg-elevated);
+  border: 1.5px solid var(--border-default);
+  color: var(--text-tertiary);
+  transition:
+    border-color var(--duration-base) var(--ease-out),
+    background var(--duration-base) var(--ease-out),
+    color var(--duration-base) var(--ease-out);
+}
+
+.stage__dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--border-strong);
+}
+
+.stage__label {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: color var(--duration-base);
+}
+
+.stage__timing {
+  flex-shrink: 0;
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* --- states --- */
+.stage--done .stage__marker {
+  background: var(--success);
+  border-color: var(--success);
+  color: #fff;
+}
+
+.stage--done .stage__label {
+  color: var(--text-primary);
+}
+
+.stage--active .stage__marker {
+  border-color: var(--accent);
+  color: var(--accent);
+  /* Pulsing halo communicates "in progress" without a spinner. */
+  animation: stage-pulse 1.5s var(--ease-in-out) infinite;
+}
+
+.stage--active .stage__dot {
+  background: var(--accent);
+}
+
+.stage--active .stage__label {
+  color: var(--text-primary);
+  font-weight: 550;
+}
+
+.stage--failed .stage__marker {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: #fff;
+}
+
+.stage--failed .stage__label {
+  color: var(--danger);
+}
+
+.stage--skipped .stage__marker {
+  border-style: dashed;
+  opacity: 0.6;
+}
+
+.stage--skipped .stage__label {
+  color: var(--text-tertiary);
+  font-style: italic;
+}
+
+.stage--idle {
+  opacity: 0.55;
+}
+
+@keyframes stage-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 var(--accent-soft);
+  }
+  50% {
+    box-shadow: 0 0 0 5px var(--accent-soft);
+  }
+}
+
+/* --- footnote --- */
+.pipeline__note {
+  display: flex;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4) var(--space-3);
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--text-tertiary);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.pipeline__note-icon {
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+/* --- compact inline variant, used while a request is in flight --- */
+.pipeline--compact .stage {
+  padding-top: var(--space-1);
+  padding-bottom: var(--space-1);
+}

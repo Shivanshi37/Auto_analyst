@@ -1,0 +1,29 @@
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+venv/
+venv_frontend/
+.venv/
+
+# Runtime data (uploaded documents, vector index, logs)
+data/uploads/
+data/vector_index/
+data/processed/
+data/metadata/
+chroma_db/
+logs/
+
+# Frontend build output
+web/node_modules/
+web/dist/
+
+# Editors / OS
+.idea/
+.vscode/
+.DS_Store
