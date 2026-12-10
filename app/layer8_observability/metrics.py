@@ -7,6 +7,7 @@ the whole request. Also records events and derives throughput, a
 reliability score and a health label for the run.
 """
 
+import threading
 import time
 from datetime import datetime
 from typing import Dict, Any
@@ -25,6 +26,9 @@ class MetricsCollector:
         self.step_timings = {}
 
         self.pipeline_events = []
+
+        # Graph nodes can run in parallel threads and write here.
+        self._lock = threading.Lock()
 
     def start_timer(self):
         """Start pipeline timer."""
@@ -46,38 +50,41 @@ class MetricsCollector:
         not only the last attempt.
         """
 
-        entry = self.step_timings.setdefault(
-            step_name, {"duration_seconds": 0.0, "runs": 0}
-        )
+        with self._lock:
+            entry = self.step_timings.setdefault(
+                step_name, {"duration_seconds": 0.0, "runs": 0}
+            )
 
-        entry["start"] = time.time()
+            entry["start"] = time.time()
 
     def stop_step(self, step_name: str):
         """Stop timing a pipeline step."""
 
-        entry = self.step_timings.get(step_name)
+        with self._lock:
+            entry = self.step_timings.get(step_name)
 
-        if entry is None or "start" not in entry:
-            return
+            if entry is None or "start" not in entry:
+                return
 
-        entry["end"] = time.time()
+            entry["end"] = time.time()
 
-        entry["runs"] += 1
+            entry["runs"] += 1
 
-        entry["duration_seconds"] = round(
-            entry["duration_seconds"] + entry["end"] - entry["start"], 3
-        )
+            entry["duration_seconds"] = round(
+                entry["duration_seconds"] + entry["end"] - entry["start"], 3
+            )
 
     def add_event(self, event_name: str, metadata: Dict[str, Any] = None):
         """Record pipeline event."""
 
-        self.pipeline_events.append(
-            {
-                "event": event_name,
-                "timestamp": datetime.now().isoformat(),
-                "metadata": metadata or {},
-            }
-        )
+        with self._lock:
+            self.pipeline_events.append(
+                {
+                    "event": event_name,
+                    "timestamp": datetime.now().isoformat(),
+                    "metadata": metadata or {},
+                }
+            )
 
     def get_execution_time(self) -> float:
         """Calculate total pipeline time."""

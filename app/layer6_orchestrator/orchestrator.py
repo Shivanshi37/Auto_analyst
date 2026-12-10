@@ -19,20 +19,26 @@ The control flow is declared as nodes and edges:
 State
 -----
 Every node receives the shared state and returns only the fields it
-changed. LangGraph merges them and picks the next node.
+changed. LangGraph merges them and picks the next node. The execution
+trace has a reducer: nodes return their own entries and LangGraph
+appends them.
 
 Per-request objects that are not part of the answer (the metrics
-collector) travel in the run config, not in the state.
+collector, the query id) travel as runtime context (PipelineContext),
+not in the state.
 """
 
 import logging
+import operator
 import traceback
 import uuid
 from contextlib import contextmanager
-from typing import Any, Dict, List, Optional, TypedDict
+from dataclasses import dataclass
+from typing import Annotated, Any, Dict, List, Optional, TypedDict
 
-from langchain_core.runnables import RunnableConfig
 from langgraph.graph import END, START, StateGraph
+from langgraph.runtime import Runtime
+from langgraph.types import Overwrite
 
 from app.llm.llm_factory import LLMError
 
@@ -61,6 +67,20 @@ from app.layer8_observability.db_store import DatabaseStore
 from app.layer8_observability.trace_exporter import TraceExporter
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass
+class PipelineContext:
+    """
+    Objects that belong to one request and are not graph state.
+
+    Passed to the run as LangGraph runtime context, so the compiled
+    graph holds nothing request-specific and concurrent requests do
+    not share a collector.
+    """
+
+    metrics: MetricsCollector
+    query_id: str
 
 
 class PipelineState(TypedDict, total=False):
@@ -97,18 +117,20 @@ class PipelineState(TypedDict, total=False):
     # question.
     nothing_relevant: bool
 
-    # Steps completed in the attempt that produced the answer.
-    execution_trace: List[str]
+    # Steps completed in the attempt that produced the answer. Nodes
+    # return only their own entries and the reducer appends them;
+    # `widen_search` replaces the list to start a new attempt.
+    execution_trace: Annotated[List[str], operator.add]
 
     # Set when the run cannot produce an answer.
     error: Optional[str]
 
 
 @contextmanager
-def _timed(config: RunnableConfig, step_name: str):
+def _timed(runtime: Runtime[PipelineContext], step_name: str):
     """Record how long a step takes in this request's metrics."""
 
-    metrics = config["configurable"]["metrics"]
+    metrics = runtime.context.metrics
 
     metrics.start_step(step_name)
 
@@ -156,7 +178,7 @@ class Orchestrator:
 
     # Graph definition
     def _build_graph(self):
-        graph = StateGraph(PipelineState)
+        graph = StateGraph(PipelineState, context_schema=PipelineContext)
 
         graph.add_node("plan", self._plan)
         graph.add_node("retrieve", self._retrieve)
@@ -203,15 +225,17 @@ class Orchestrator:
         return graph.compile()
 
     # Nodes
-    def _plan(self, state: PipelineState, config: RunnableConfig) -> dict:
+    def _plan(self, state: PipelineState, runtime: Runtime[PipelineContext]) -> dict:
         """Choose how to retrieve for this question."""
 
-        with _timed(config, "planning"):
+        with _timed(runtime, "planning"):
             plan = PlannerAgent.generate_plan(state["query"])
 
         return {"plan": plan, "execution_trace": ["planning_completed"]}
 
-    def _retrieve(self, state: PipelineState, config: RunnableConfig) -> dict:
+    def _retrieve(
+        self, state: PipelineState, runtime: Runtime[PipelineContext]
+    ) -> dict:
         """Fetch chunks and build the context for the generator."""
 
         query = state["query"]
@@ -222,7 +246,7 @@ class Orchestrator:
 
         logger.info("Pipeline attempt %s | top_k=%s", state["retry_count"] + 1, top_k)
 
-        with _timed(config, "retrieval"):
+        with _timed(runtime, "retrieval"):
             # The plan decides how to retrieve: whole-document
             # questions get chunks sampled across one document,
             # everything else gets similarity search.
@@ -242,7 +266,7 @@ class Orchestrator:
                 results = self.retriever.retrieve(query, top_k=top_k)
 
         if not results:
-            config["configurable"]["metrics"].add_event("empty_retrieval")
+            runtime.context.metrics.add_event("empty_retrieval")
 
             if not self.vector_store.chunk_ids():
                 # Nothing is indexed. Retrying cannot change that.
@@ -259,12 +283,12 @@ class Orchestrator:
                 "retrieval_results": [],
                 "nothing_relevant": True,
                 "generated_response": (Generator.INSUFFICIENT_CONTEXT_MESSAGE),
-                "execution_trace": state["execution_trace"] + ["retrieval_completed"],
+                "execution_trace": ["retrieval_completed"],
             }
 
         scores = [item["score"] for item in results if item.get("score") is not None]
 
-        with _timed(config, "context_builder"):
+        with _timed(runtime, "context_builder"):
             context = ContextBuilder.build_context(
                 results, max_context_chars=(self.CONTEXT_CHARS_PER_CHUNK * top_k)
             )
@@ -276,15 +300,16 @@ class Orchestrator:
                 round(sum(scores) / len(scores), 4) if scores else None
             ),
             "context": context,
-            "execution_trace": state["execution_trace"]
-            + ["retrieval_completed", "context_built"],
+            "execution_trace": ["retrieval_completed", "context_built"],
         }
 
-    def _generate(self, state: PipelineState, config: RunnableConfig) -> dict:
+    def _generate(
+        self, state: PipelineState, runtime: Runtime[PipelineContext]
+    ) -> dict:
         """Write the answer from the retrieved context."""
 
         try:
-            with _timed(config, "generation"):
+            with _timed(runtime, "generation"):
                 response = self.generator.generate(
                     query=state["query"],
                     context=state["context"],
@@ -294,12 +319,10 @@ class Orchestrator:
         except LLMError as error:
             # The LLM client already retried with backoff. Running
             # the pipeline again would only multiply provider calls.
-            config["configurable"]["metrics"].add_event(
-                "llm_error", {"error": str(error)}
-            )
+            runtime.context.metrics.add_event("llm_error", {"error": str(error)})
 
             PipelineLogger.log_error(
-                query_id=config["configurable"]["query_id"],
+                query_id=runtime.context.query_id,
                 error=error,
                 context={"query": state["query"]},
             )
@@ -308,22 +331,24 @@ class Orchestrator:
 
         return {
             "generated_response": response,
-            "execution_trace": state["execution_trace"] + ["generation_completed"],
+            "execution_trace": ["generation_completed"],
         }
 
-    def _critique(self, state: PipelineState, config: RunnableConfig) -> dict:
+    def _critique(
+        self, state: PipelineState, runtime: Runtime[PipelineContext]
+    ) -> dict:
         """Rule-based critique and quality score."""
 
         response = state["generated_response"]
 
-        with _timed(config, "critic"):
+        with _timed(runtime, "critic"):
             critic_result = CriticAgent.evaluate(
                 query=state["query"], response=response
             )
 
         average_score = state["average_retrieval_score"]
 
-        with _timed(config, "quality_scoring"):
+        with _timed(runtime, "quality_scoring"):
             quality_result = QualityScorer.calculate_score(
                 critic_result=critic_result,
                 response=response,
@@ -336,25 +361,24 @@ class Orchestrator:
         return {
             "critic_result": critic_result,
             "quality_result": quality_result,
-            "execution_trace": state["execution_trace"]
-            + ["critic_completed", "quality_scored"],
+            "execution_trace": ["critic_completed", "quality_scored"],
         }
 
-    def _verify(self, state: PipelineState, config: RunnableConfig) -> dict:
+    def _verify(self, state: PipelineState, runtime: Runtime[PipelineContext]) -> dict:
         """Check each sentence of the answer against the sources."""
 
         response = state["generated_response"]
 
         results = state["retrieval_results"]
 
-        with _timed(config, "verification"):
+        with _timed(runtime, "verification"):
             verification_result = VerificationAgent.verify(
                 response=response,
                 retrieved_context=state["context"],
                 context_chunks=[item["document"] for item in results],
             )
 
-        with _timed(config, "hallucination_detection"):
+        with _timed(runtime, "hallucination_detection"):
             hallucination_result = HallucinationDetector.detect(
                 response=response,
                 verified_claims=verification_result.get("verified_claims", []),
@@ -364,7 +388,7 @@ class Orchestrator:
                 ),
             )
 
-        with _timed(config, "triangulation"):
+        with _timed(runtime, "triangulation"):
             # Each chunk carries the file it came from, so the
             # triangulator can tell real sources apart.
             triangulation_result = SourceTriangulator.triangulate(
@@ -383,28 +407,27 @@ class Orchestrator:
             "verification_result": verification_result,
             "hallucination_result": hallucination_result,
             "triangulation_result": triangulation_result,
-            "execution_trace": state["execution_trace"]
-            + [
+            "execution_trace": [
                 "verification_completed",
                 "hallucination_checked",
                 "triangulation_completed",
             ],
         }
 
-    def _assess(self, state: PipelineState, config: RunnableConfig) -> dict:
+    def _assess(self, state: PipelineState, runtime: Runtime[PipelineContext]) -> dict:
         """Apply the verification mode and decide whether to retry."""
 
         critic_result = state["critic_result"]
 
         hallucination_result = state["hallucination_result"]
 
-        with _timed(config, "verification_strategy"):
+        with _timed(runtime, "verification_strategy"):
             strategy_result = VerificationStrategy.evaluate(
                 verification_result=state["verification_result"],
                 mode=state["verification_mode"],
             )
 
-        with _timed(config, "confidence_calculation"):
+        with _timed(runtime, "confidence_calculation"):
             confidence_result = ConfidenceCalculator.calculate(
                 quality_result=state["quality_result"],
                 verification_result=state["verification_result"],
@@ -429,7 +452,7 @@ class Orchestrator:
         ) and not insufficient_context
 
         if wants_retry and state["retry_count"] < self.MAX_RETRIES:
-            config["configurable"]["metrics"].add_event(
+            runtime.context.metrics.add_event(
                 "retry_triggered",
                 {
                     "retry_count": state["retry_count"] + 1,
@@ -444,8 +467,7 @@ class Orchestrator:
             "strategy_result": strategy_result,
             "confidence_result": confidence_result,
             "wants_retry": wants_retry,
-            "execution_trace": state["execution_trace"]
-            + ["strategy_completed", "confidence_calculated"],
+            "execution_trace": ["strategy_completed", "confidence_calculated"],
         }
 
     def _widen_search(self, state: PipelineState) -> dict:
@@ -455,13 +477,13 @@ class Orchestrator:
             "retry_count": state["retry_count"] + 1,
             # The trace describes the attempt that produced the
             # answer, so it starts again (planning is not repeated).
-            "execution_trace": ["planning_completed"],
+            "execution_trace": Overwrite(["planning_completed"]),
         }
 
-    def _decide(self, state: PipelineState, config: RunnableConfig) -> dict:
+    def _decide(self, state: PipelineState, runtime: Runtime[PipelineContext]) -> dict:
         """Approve or reject the answer."""
 
-        with _timed(config, "decision_making"):
+        with _timed(runtime, "decision_making"):
             final_decision = DecisionMaker.make_decision(
                 query=state["query"],
                 generated_response=state["generated_response"],
@@ -475,7 +497,7 @@ class Orchestrator:
 
         return {
             "final_decision": final_decision,
-            "execution_trace": state["execution_trace"] + ["decision_completed"],
+            "execution_trace": ["decision_completed"],
         }
 
     def _no_answer(self, state: PipelineState) -> dict:
@@ -493,7 +515,7 @@ class Orchestrator:
         return {
             "final_decision": final_decision,
             "confidence_result": confidence_result,
-            "execution_trace": state["execution_trace"] + ["no_answer_returned"],
+            "execution_trace": ["no_answer_returned"],
         }
 
     # Routing (conditional edges)
@@ -562,10 +584,8 @@ class Orchestrator:
         try:
             state = self.graph.invoke(
                 initial_state,
-                config={
-                    "recursion_limit": self.RECURSION_LIMIT,
-                    "configurable": {"metrics": metrics, "query_id": query_id},
-                },
+                config={"recursion_limit": self.RECURSION_LIMIT},
+                context=PipelineContext(metrics=metrics, query_id=query_id),
             )
 
         except Exception as error:

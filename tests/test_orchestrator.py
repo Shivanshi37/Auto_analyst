@@ -260,3 +260,105 @@ def test_off_topic_question_is_a_no_answer_without_an_llm_call(pipeline, monkeyp
     assert result["retrieved_sources"] == []
     assert llm.calls == []
     assert "generation_completed" not in result["execution_trace"]
+
+
+# State reducer and runtime context
+
+
+def test_trace_entries_are_appended_by_the_reducer(pipeline):
+    result = pipeline(FakeLLM([GROUNDED])).execute(
+        "How long do refunds take?", verification_mode="soft"
+    )
+
+    # Each node returns only its own entries; the reducer puts them
+    # in the order the nodes ran, with nothing repeated.
+    assert result["execution_trace"] == [
+        "planning_completed",
+        "retrieval_completed",
+        "context_built",
+        "generation_completed",
+        "critic_completed",
+        "quality_scored",
+        "verification_completed",
+        "hallucination_checked",
+        "triangulation_completed",
+        "strategy_completed",
+        "confidence_calculated",
+        "decision_completed",
+    ]
+
+
+def test_trace_is_reset_for_each_attempt(pipeline):
+    first = pipeline(FakeLLM([GROUNDED])).execute(
+        "How long do refunds take?", verification_mode="hard"
+    )
+    retried = pipeline(FakeLLM([UNGROUNDED, UNGROUNDED, GROUNDED])).execute(
+        "How long do refunds take?", verification_mode="hard"
+    )
+
+    assert retried["metrics_result"]["retry_count"] == 2
+    # Two rejected attempts leave no entries behind: the trace is the
+    # same as for an answer accepted first time.
+    assert retried["execution_trace"] == first["execution_trace"]
+
+
+def test_trace_state_field_declares_the_reducer():
+    import operator
+    from typing import get_type_hints
+
+    from app.layer6_orchestrator.orchestrator import PipelineState
+
+    hint = get_type_hints(PipelineState, include_extras=True)["execution_trace"]
+
+    assert hint.__metadata__ == (operator.add,)
+
+
+def test_request_objects_travel_as_runtime_context(pipeline, monkeypatch):
+    from app.layer6_orchestrator.orchestrator import PipelineContext
+
+    orchestrator = pipeline(FakeLLM([GROUNDED, GROUNDED]))
+    seen = []
+    original = orchestrator.graph.invoke
+
+    def recording_invoke(state, config=None, **kwargs):
+        seen.append((config, kwargs.get("context")))
+        return original(state, config=config, **kwargs)
+
+    monkeypatch.setattr(orchestrator.graph, "invoke", recording_invoke)
+
+    first = orchestrator.execute("How long do refunds take?", verification_mode="soft")
+    second = orchestrator.execute("How long do refunds take?", verification_mode="soft")
+
+    (config_a, context_a), (config_b, context_b) = seen
+
+    # Nothing request-specific is left in the run config.
+    assert "configurable" not in config_a
+    assert isinstance(context_a, PipelineContext)
+    # One compiled graph, a separate collector and query id per run.
+    assert context_a.metrics is not context_b.metrics
+    assert context_a.query_id == first["query_id"] != second["query_id"]
+    assert context_b.query_id == second["query_id"]
+    assert first["metrics_result"]["step_timings"]["generation"]["runs"] == 1
+    assert second["metrics_result"]["step_timings"]["generation"]["runs"] == 1
+
+
+def test_concurrent_runs_keep_their_own_metrics(pipeline):
+    from concurrent.futures import ThreadPoolExecutor
+
+    orchestrator = pipeline(FakeLLM([GROUNDED] * 8))
+
+    def run(_):
+        return orchestrator.execute(
+            "How long do refunds take?", verification_mode="soft"
+        )
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        results = list(pool.map(run, range(8)))
+
+    assert len({result["query_id"] for result in results}) == 8
+
+    for result in results:
+        assert result["status"] == "success"
+        # A shared collector would count other requests' steps here.
+        timings = result["metrics_result"]["step_timings"]
+        assert all(step["runs"] == 1 for step in timings.values())

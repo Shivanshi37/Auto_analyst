@@ -200,3 +200,23 @@ def test_claim_is_checked_against_single_sentences():
     passage = REFUND_A + " " + SHIPPING
 
     assert VerificationAgent._split_sentences(passage) == [REFUND_A, SHIPPING]
+
+
+def test_step_timings_are_safe_to_record_from_parallel_threads():
+    from concurrent.futures import ThreadPoolExecutor
+
+    from app.layer8_observability.metrics import MetricsCollector
+
+    metrics = MetricsCollector()
+
+    def record(index):
+        name = f"step_{index % 4}"
+        metrics.start_step(name)
+        metrics.stop_step(name)
+        metrics.add_event("tick", {"index": index})
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        list(pool.map(record, range(200)))
+
+    assert len(metrics.pipeline_events) == 200
+    assert set(metrics.step_timings) == {"step_0", "step_1", "step_2", "step_3"}
