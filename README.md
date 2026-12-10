@@ -1,476 +1,355 @@
 # Auto-Analyst
 
-A RAG system that doesn't just answer your question, it also tells you
-how much to trust the answer.
+[![CI](https://github.com/Shivanshi37/Auto_analyst/actions/workflows/ci.yml/badge.svg)](https://github.com/Shivanshi37/Auto_analyst/actions/workflows/ci.yml)
+![Python 3.10](https://img.shields.io/badge/python-3.10-blue)
+![License: MIT](https://img.shields.io/badge/license-MIT-green)
 
-Normal RAG chatbots give you a reply and you have no idea if it made
-things up. This one runs the answer through a few checking steps
-afterwards and returns scores along with it: how well it's grounded in
-your documents, whether it looks like it hallucinated, and an overall
-confidence number. You also get the full execution trace so you can see
-what actually happened.
+Document question answering that checks its own answers.
 
-Built with FastAPI, LangGraph, ChromaDB and Groq, with a React frontend.
+A normal RAG chatbot returns an answer and leaves you to guess whether
+it is grounded in your documents. Auto-Analyst verifies every sentence
+of the answer against the retrieved text with an entailment (NLI)
+model, retries with more context when the answer does not hold up, and
+returns the answer together with a verification report: which
+sentences are supported, which are not, a confidence score and the
+full execution trace.
 
----
-
-## What it does
-
-You upload some PDFs or text files. It splits them up, turns them into
-embeddings and stores them in ChromaDB.
-
-When you ask a question, it retrieves chunks (the most similar ones
-for a fact question, or chunks from across one document for a
-"summarise this paper" kind of question), sends them to the LLM with
-your question, and gets an answer back. Then instead of just returning
-that, it runs a bunch of checks on it:
-
-- **Critic** - looks at the answer itself. Is it long enough? Does it
-  have a recommendation? Does it use vague hedging words?
-- **Verifier** - splits the answer into sentences and asks an
-  entailment (NLI) model whether the retrieved passages support each
-  one
-- **Hallucination detector** - turns the verifier's counts into a
-  ratio of unsupported sentences, and flags overconfident phrases like
-  "guaranteed" or "studies show"
-- **Source triangulation** - when the chunks come from more than one
-  file, checks whether the files say similar things
-- **Decision engine** - combines all of it into a confidence score and a
-  trust level
-
-If the checks fail it tries again with more chunks (up to 3 retries).
-If the model honestly says the documents don't cover the question,
-that is returned as "no answer" and nothing is scored.
+**Stack:** FastAPI · LangGraph · ChromaDB + BM25 · DeBERTa-v3 NLI ·
+Groq · React + TypeScript · Docker
 
 ---
 
-## The pipeline
+## Results
 
-```
-your question
-    ↓
-input guard        - clean it up, block injection attempts
-planner            - passage search or whole-document retrieval (regex rules)
-retriever          - vector search + BM25 keyword search, merged
-context builder    - remove duplicates, trim to size
-generator          - ask the LLM  ← this is the only LLM call
-critic             - rule-based checks on the answer text
-verifier           - NLI model checks each sentence against the chunks
-hallucination check
-source triangulation
-decision engine    - final confidence + trust level
-    ↓
-answer + scores + trace
-```
+Measured on this repository's evaluation sets (`eval/`) and a 6-core
+desktop CPU. No GPU is used anywhere.
 
-Only two steps do heavy work: the generator (one LLM call, about 2
-seconds) and the verifier (two local NLI models, see "Speed" below). The
-rest are rules and arithmetic and take milliseconds.
+| What | Baseline | Now |
+|---|---|---|
+| Claim verification accuracy (60 labelled claims) | 0.42 (word overlap) | **0.97** (two-model NLI cascade) |
+| Unsupported claims caught | 50% | **100%** |
+| Retrieval Hit@1 / Hit@5 (45 questions, 3 papers) | 0.40 / 0.76 (vector search) | **0.60 / 0.84** (hybrid search) |
+| Verification time, 17-sentence answer | 22-30 s | **5 s** |
+| Off-topic questions refused without an LLM call | 0 of 10 | **10 of 10**, in about 0.1 s |
 
-Everything is under `app/` split into 8 numbered folders.
+Also in the repository:
 
-### Orchestration (LangGraph)
+- 87 tests that run in 5 seconds with no network, LLM or model download
+- One-command Docker setup (`docker compose up --build`)
+- The scripts and data behind every number above, in [`eval/`](eval/README.md)
 
-The steps are wired together as a LangGraph state graph in
-`app/layer6_orchestrator/orchestrator.py`. Each step is a node
-that reads a shared state and returns the fields it changed; the
-retry is a conditional edge that loops back to retrieval.
+---
+
+## How it works
+
+The pipeline is a LangGraph state graph
+([`app/layer6_orchestrator/orchestrator.py`](app/layer6_orchestrator/orchestrator.py)).
+Each step is a node that reads a shared state and returns the fields
+it changed. The retry is a conditional edge back to retrieval.
 
 ```mermaid
 graph TD;
-    START([start]) --> plan --> retrieve
-    retrieve -. nothing indexed .-> END([end])
+    START([question]) --> plan --> retrieve
+    retrieve -. nothing indexed .-> END([response])
+    retrieve -. nothing relevant .-> no_answer
     retrieve --> generate
     generate -. LLM provider failed .-> END
     generate --> critique
     critique -. answer is "not in the documents" .-> no_answer --> END
     critique --> verify --> assess
-    assess -. retry wanted, attempts left .-> widen_search
+    assess -. rejected, attempts left .-> widen_search
     widen_search --> retrieve
     assess --> decide --> END
 ```
 
-Some nodes group several of the steps above: `critique` is the critic
-plus the quality score, `verify` is the verifier, hallucination check
-and triangulation, `assess` applies the verification mode and
-computes confidence.
+| Node | What it does |
+|---|---|
+| `plan` | Chooses passage search or whole-document retrieval |
+| `retrieve` | Vector search + BM25, fused; drops reference lists; applies a relevance cutoff |
+| `generate` | The only LLM call (Groq), with the retrieved context and chat history |
+| `critique` | Rule-based quality checks on the answer text |
+| `verify` | NLI check of each sentence against the passages; unsupported-sentence ratio; agreement between source files |
+| `assess` | Applies the verification mode and computes confidence |
+| `widen_search` | Retry with more chunks: 3, then 5, 7, 9 |
+| `decide` | Final decision, trust level and recommendation |
+| `no_answer` | Returns "not covered by the documents" without scoring |
 
-Not used yet: a checkpointer (the frontend still sends the chat
-history with every request) and streaming of node events.
+Before the graph runs, an input guard validates the question and
+blocks prompt-injection patterns. After it, the run is written to
+structured logs, a JSON trace and SQLite.
 
----
-
-## Tech stack
-
-- **Backend** - FastAPI + Uvicorn
-- **Orchestration** - LangGraph (state graph with a conditional retry loop)
-- **LLM** - Groq (`openai/gpt-oss-120b`; set `GROQ_MODEL` to any model
-  your key can use). OpenAI and Together clients exist in
-  `app/llm/llm_factory.py` but have not been run; switching means
-  changing `Orchestrator(provider="groq")` in `edge/gateway.py`
-- **Embeddings** - sentence-transformers, `all-MiniLM-L6-v2`, runs on CPU
-- **Verifier** - two DeBERTa-v3 NLI models (DocNLI, small and base),
-  on CPU
-- **Retrieval** - ChromaDB vector search fused with BM25 keyword search
-- **Vector DB** - ChromaDB, stored locally in `data/vector_index`
-- **Storage** - SQLite for query history, JSON files for traces
-- **Frontend** - React + TypeScript + Vite
-- **Python** - 3.10
-- **Containers** - Docker Compose (backend + nginx)
+Only two steps are expensive: generation (one LLM call, 1-2 s) and
+verification (local NLI models, 3-9 s). Everything else is rules and
+arithmetic that take milliseconds.
 
 ---
 
-## Run with Docker
+## Quick start
 
-The quickest way to run everything. Needs Docker with Compose.
+Needs Docker with Compose, and a free [Groq](https://console.groq.com) API key.
 
 ```bash
-cp .env.example .env        # then set AUTO_ANALYST_API_KEY and GROQ_API_KEY
+git clone https://github.com/Shivanshi37/Auto_analyst.git
+cd Auto_analyst
+cp .env.example .env        # set AUTO_ANALYST_API_KEY and GROQ_API_KEY
 docker compose up --build
 ```
 
-Open http://localhost:8080.
+Open http://localhost:8080, upload a PDF or text file, and ask a
+question.
 
-- **Two containers.** `backend` is the FastAPI app (`Dockerfile`).
-  `web` is nginx serving the built React app and passing `/api` to the
-  backend (`web/Dockerfile`, `web/nginx.conf.template`). Only the web
-  port is published.
+- **Two containers.** `backend` is the FastAPI app. `web` is nginx
+  serving the built React app and proxying `/api` to the backend. Only
+  the web port is published.
 - **The API key stays on the server.** nginx adds the `x-api-key`
-  header, so the key is not in the JavaScript and the UI does not ask
-  for one.
-- **The first questions are slow.** The embedding model and the two
-  NLI models (about 1 GB) download on first use into a volume. Expect
-  one or two answers to take a couple of minutes, once; after that
-  verification takes a few seconds.
-- **Data is kept in volumes**: uploads, the vector index, logs and the
-  models. `docker compose down` keeps them; `docker compose down -v`
-  deletes them.
-- **Size.** The backend image is about 2.3 GB, mostly PyTorch (CPU
-  build) and its dependencies.
-
-To run without Docker, follow the setup below.
+  header, so the key never reaches the browser.
+- **First run.** The embedding model and the two NLI models (about
+  1 GB) download once into a volume, so the first one or two answers
+  take a couple of minutes. After that, verification takes seconds.
+- **Data persists in volumes** (uploads, vector index, logs, models).
+  `docker compose down` keeps them; `docker compose down -v` deletes
+  them.
 
 ---
 
-## Setup
+## Local development
 
 ### Backend
 
 ```bash
 python -m venv .venv
-source .venv/bin/activate      # windows: .venv\Scripts\activate
-
+source .venv/bin/activate      # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-```
-
-Copy `.env.example` to `.env` and fill it in:
-
-```ini
-AUTO_ANALYST_API_KEY=any-secret-string-you-want
-GROQ_API_KEY=your_groq_key
-GROQ_MODEL=openai/gpt-oss-120b
-```
-
-`.env` is in `.gitignore`. Never commit it.
-
-Then run it:
-
-```bash
+cp .env.example .env           # set AUTO_ANALYST_API_KEY and GROQ_API_KEY
 uvicorn app.main:app --reload --port 8000
 ```
 
-**It takes 30-60 seconds to start.** The embedding model loads before
-the server comes up, so it looks frozen for a while. Wait for
-`Application startup complete`. The first question also downloads the
-two NLI models (about 1.3 GB together) once.
-
-### Add some documents
-
-Nothing works until there's something in the vector store:
-
-```bash
-curl -X POST http://127.0.0.1:8000/api/v1/upload \
-  -H "x-api-key: your-key" \
-  -F "file=@somefile.pdf"
-```
-
-Only `.pdf` and `.txt` are accepted (max 20 MB); anything else gets a
-`415`. Uploading a file with the same name again replaces its chunks.
+Startup takes 30-60 seconds while the embedding model loads. Wait for
+`Application startup complete`. Interactive API docs are at
+http://127.0.0.1:8000/docs.
 
 ### Frontend
 
 ```bash
 cd web
 npm install
-cp .env.example .env       # put your API key in it
-npm run dev
+cp .env.example .env           # set VITE_API_KEY to the same key
+npm run dev                    # http://localhost:5173
 ```
 
-Opens on http://localhost:5173
-
----
-
-## API
-
-Everything sits under `/api/v1` and needs an `x-api-key` header.
-
-| Endpoint | What it does |
-|---|---|
-| `POST /api/v1/analyze` | Ask a question, run the pipeline |
-| `POST /api/v1/upload` | Add a document to the vector store |
-| `GET /api/v1/health` | Health check |
-| `GET /api/v1/ready` | Readiness check |
-
-Swagger docs are at http://127.0.0.1:8000/docs once it's running.
-
-### Asking a question
-
-```json
-{
-  "query": "What are the main topics in the documents?",
-  "verification_mode": "hard",
-  "messages": []
-}
-```
-
-`query` has to be between 3 and 1000 characters.
-
-`verification_mode` is one of `strict`, `hard`, `balanced`, `soft`,
-`permissive`, and defaults to `hard`. Each mode sets the minimum
-verification score (from 0.90 for strict down to 0.25 for permissive).
-`strict`, `hard` and `balanced` retry when the answer fails; `soft` and
-`permissive` don't, so they're faster. `hard` allows no unverified
-sentence at all, so one false rejection by the verifier costs a retry;
-`balanced` is the practical choice for long answers.
-
-`messages` is the earlier conversation (`user` / `assistant` turns). The
-last 6 are sent to the LLM so follow-up questions work. Retrieval still
-searches with the current question only.
-
-### What a retry does
-
-A retry is not the same request again. Each attempt retrieves more
-chunks (3, then 5, 7, 9), so the model sees more context. If the answer
-still fails after the last attempt it is returned anyway with
-`approved: false`, rather than returning nothing. An honest "I could not
-find sufficient information" answer is never retried and is not scored
-(it is returned with `final_status: "no_answer"` and no trust scores), and an LLM
-provider failure fails the request once instead of being scored as an
-answer.
-
----
-
-## Example response
-
-Cut down, but these are real numbers from a run on 8 Dec 2026
-("What is retrieval-augmented generation?", `balanced` mode):
-
-```json
-{
-  "status": "completed",
-  "processing_time_seconds": 15.797,
-  "pipeline_result": {
-    "status": "success",
-    "retrieval_strategy": "passage_search",
-    "final_decision": {
-      "approved": true,
-      "trust_level": "high_trust",
-      "generated_response": "## Summary\n- Retrieval-augmented generation (RAG) is...",
-      "recommendation": "Response passed all major verification checks with high confidence.",
-      "decision_breakdown": {
-        "quality_score": 0.69,
-        "verification_score": 1.0,
-        "hallucination_ratio": 0.0,
-        "triangulation_score": null
-      },
-      "verification_summary": {
-        "verified_claims": ["... 10 sentences ..."],
-        "partially_verified_claims": [],
-        "unverified_claims": []
-      },
-      "source_summary": { "agreement_score": null, "conflict_score": null }
-    },
-    "confidence_result": {
-      "confidence_score": 0.87,
-      "confidence_level": "high",
-      "reliability_grade": "B",
-      "excluded_components": ["source_agreement"]
-    },
-    "metrics_result": {
-      "execution_time_seconds": 15.776,
-      "retry_count": 0,
-      "step_timings": {
-        "generation": { "duration_seconds": 1.878, "runs": 1 },
-        "verification": { "duration_seconds": 13.829, "runs": 1 }
-      }
-    },
-    "retrieved_sources": [
-      { "source": "Rag.pdf", "chunk_number": 83, "score": 0.6432, "text": "..." }
-    ],
-    "execution_trace": ["planning_completed", "retrieval_completed", "..."]
-  }
-}
-```
-
-`agreement_score` is `null` because all chunks came from one file.
-
-When the documents don't cover the question, `final_decision` has
-`"final_status": "no_answer"`, no `approved` field and `null` scores,
-and the verification steps are skipped.
-
----
-
-## What the scores actually mean
-
-Worth being clear about this because the names sound fancier than what's
-going on underneath.
-
-**verification_score** - the answer is split into sentences. Each one
-is checked against the retrieved passages most similar to it by an NLI
-model, which says whether the passage entails the sentence. A short
-window of sentences is tried first, then whole chunks for sentences
-the window did not confirm. A small model checks every sentence; a
-larger one is only asked about sentences the small one did not
-confirm. Entailment of 0.5 or more counts as verified. On the labelled
-set in `eval/` this is 97% accurate, against 42% for the word-overlap
-check it replaced
-(still available with `VERIFIER=overlap`). See `eval/README.md`.
-
-**hallucination_ratio** - the share of the answer's sentences the
-verifier could not support. The severity label also takes into account
-a keyword search for phrases models use when they're making things up
-("guaranteed", "studies show", "everyone knows").
-
-**agreement_score** - groups the retrieved chunks by the file they came
-from, embeds each file's text and compares the files with cosine
-similarity. It needs at least two different files. With one file, or
-files about unrelated topics, it is `null` and is left out of the
-confidence score, not counted as 100%.
-
-**confidence_score** - weighted average of quality, verification,
-hallucination, source agreement, retrieval similarity and the
-verification mode's pass/fail. Calculated once; the approval decision
-uses the same number. Components that could not be measured are dropped
-and the other weights rescaled. The weights are hand-chosen and have
-not been checked against answer correctness.
-
-The response also includes `retrieved_sources`: each chunk used, with
-its file name and similarity score.
-
-None of these use a second LLM call.
-
-### Speed
-
-The NLI models run locally on CPU and are the slow part after the LLM
-call. Measured on a 6-core desktop CPU (8 Dec 2026):
-
-| Answer | Verification before | Now |
-|---|---|---|
-| 10-11 sentences (a fact question) | 14 s | 5.5-7.7 s |
-| 12 sentences (a summary) | 17 s | 3.0-4.4 s |
-| 17 sentences (a long summary) | 22-30 s | 5.1 s |
-
-"Before" is the base model alone. "Now" is the small model first (about
-50 ms per check, against 120 ms), with the base model only for
-sentences the small one did not confirm. The gain is largest when most
-sentences are supported, which is the normal case.
-
-Two things that were tried and did not help: ONNX Runtime was not
-reliably faster than PyTorch on this CPU, and 8-bit quantization (both
-PyTorch and ONNX) changed the model's outputs too much to use.
-
-A retry repeats verification. The step timings in the response add up
-across retries, so they account for the whole request. A question the
-documents are not about is answered in about 0.1 s, with no LLM call.
-
-### Two ways of retrieving
-
-The planner looks at the question first.
-
-**A question about a fact** ("how long do refunds take?") uses passage
-search:
-
-1. Vector search finds chunks that mean the same as the question.
-2. If even the best one is below 0.25 cosine similarity, nothing is
-   about the question, and the answer is "not in the documents"
-   without calling the LLM.
-3. BM25 keyword search finds chunks containing the question's exact
-   terms, which embeddings are weak at (names, acronyms, numbers).
-4. Chunks that are reference lists are dropped.
-5. The two rankings are merged with reciprocal rank fusion.
-
-Documents are split into 1000-character chunks that overlap by 200.
-
-Measured on 45 hand-written questions over three papers
-(`eval/retrieval_eval.py`, details in `eval/README.md`):
-
-| | Hit@1 | Hit@3 | Hit@5 |
-|---|---|---|---|
-| Before (vector search only, no overlap) | 0.40 | 0.67 | 0.76 |
-| Now | 0.60 | 0.82 | 0.84 |
-
-All 10 off-topic questions in the set now get no chunks; before, each
-got three unrelated ones. One of the 45 answerable questions is also
-blocked by the cutoff.
-
-**A question about a whole document** ("summarise this paper", "what
-is in the pdf?") cannot be answered by passage search, because no
-passage resembles the question, so it gets chunks sampled from across
-one document: the opening, the end and evenly spaced chunks in
-between, with the reference list skipped. The document is the one that
-matches the question, or the most recently uploaded one if the
-question only says "this paper".
-
-The planner is a list of regular expressions, not a model. A
-whole-document question phrased in a way the list does not cover falls
-back to passage search.
-
----
-
-## Stuff that's not great yet
-
-Being honest about the rough edges:
-
-- **Both evaluation sets are small and hand-written** (60 claims, 45
-  questions), not samples of real use. With 45 questions one question
-  is 2 points, so small differences between settings are noise.
-- **Retrieval still misses about 1 question in 6** in the top 5.
-  Some misses are PDF extraction artefacts ("RC 3TF" in the text does
-  not match "RC3TF" in the question).
-- **The keyword index is in memory** and rebuilt when documents
-  change. Fine for a few thousand chunks, not beyond.
-- **Verification still takes 3-8 s** on CPU, and `hard` mode can
-  double it with a retry.
-- **The planner is regex rules**, so an unusual phrasing of a
-  whole-document question is missed.
-- **The quality score, confidence score and grade are hand-weighted
-  rules.** Nothing shows they track answer correctness.
-- **Whole-document retrieval samples chunks**, so a summary of a long
-  document can miss sections.
-- **Follow-up retrieval is naive.** History reaches the LLM, but the
-  vector search only sees the latest question.
-- **Agreement between sources is embedding similarity.** It can show
-  two files say similar things; it cannot detect a contradiction, so
-  no conflict score is reported.
-- **No `.docx` support.**
-- **No streaming**, the response comes back in one go, and no
-  LangGraph checkpointer: the client sends the chat history each time.
-- **OpenAI and Together clients are untested.**
-- **The SQLite history is write-only.** Nothing reads it back.
-- **Rate limiting is in memory**, per process.
-
----
-
-## Tests
+### Tests
 
 ```bash
 pytest
 ```
 
-87 tests, about 5 seconds. They never call an LLM or download a model:
-the embedding model is swapped for a small deterministic one (so
-ChromaDB still does real similarity search), and the LLM and the NLI
-model are fakes. Everything runs in a temp folder.
+87 tests in about 5 seconds. The embedding model is replaced by a small
+deterministic one, so ChromaDB still performs real similarity search;
+the LLM and the NLI model are fakes; everything runs in a temporary
+folder. CI runs the tests and the frontend build on every push.
+
+---
+
+## API
+
+All routes are under `/api/v1` and require an `x-api-key` header.
+Requests are rate-limited per client.
+
+| Endpoint | Purpose |
+|---|---|
+| `POST /api/v1/analyze` | Ask a question and run the pipeline |
+| `POST /api/v1/upload` | Index a `.pdf` or `.txt` file (max 20 MB) |
+| `GET /api/v1/health` | Health check |
+| `GET /api/v1/ready` | Readiness check |
+
+```bash
+curl -X POST http://127.0.0.1:8000/api/v1/upload \
+  -H "x-api-key: your-key" -F "file=@paper.pdf"
+
+curl -X POST http://127.0.0.1:8000/api/v1/analyze \
+  -H "x-api-key: your-key" -H "Content-Type: application/json" \
+  -d '{"query": "What is the weighted quantile sketch used for?", "verification_mode": "balanced"}'
+```
+
+### Request
+
+| Field | Meaning |
+|---|---|
+| `query` | The question, 3 to 1000 characters |
+| `verification_mode` | `strict`, `hard` (default), `balanced`, `soft` or `permissive` |
+| `messages` | Earlier `user` / `assistant` turns; the last 6 are sent to the LLM |
+
+The mode sets the minimum verification score, from 0.90 (`strict`)
+down to 0.25 (`permissive`). `strict`, `hard` and `balanced` retry
+when an answer fails; `soft` and `permissive` do not. `hard` accepts
+no unverified sentence at all; `balanced` is the practical choice for
+long answers.
+
+### Response
+
+A real response, shortened (10 Dec 2026, `balanced` mode, running in
+Docker). The verifier confirmed 10 of the answer's 11 sentences and
+flagged one:
+
+```json
+{
+  "status": "completed",
+  "processing_time_seconds": 10.015,
+  "pipeline_result": {
+    "status": "success",
+    "retrieval_strategy": "passage_search",
+    "final_decision": {
+      "approved": true,
+      "final_status": "medium_confidence",
+      "trust_level": "moderate_trust",
+      "generated_response": "## Summary\n- The weighted quantile sketch is a data structure designed to compute approximate quantiles on weighted datasets. ...",
+      "recommendation": "Response is reasonably trustworthy but should be reviewed for critical use.",
+      "decision_breakdown": {
+        "quality_score": 0.69,
+        "verification_score": 0.91,
+        "hallucination_ratio": 0.09,
+        "triangulation_score": null
+      },
+      "verification_summary": {
+        "verified_claims": ["... 10 sentences ..."],
+        "partially_verified_claims": [],
+        "unverified_claims": ["... 1 sentence ..."]
+      }
+    },
+    "confidence_result": {
+      "confidence_score": 0.81,
+      "confidence_level": "medium",
+      "reliability_grade": "B",
+      "excluded_components": ["source_agreement"]
+    },
+    "metrics_result": {
+      "execution_time_seconds": 9.998,
+      "retry_count": 0,
+      "step_timings": {
+        "retrieval": { "duration_seconds": 0.026, "runs": 1 },
+        "generation": { "duration_seconds": 1.374, "runs": 1 },
+        "verification": { "duration_seconds": 8.589, "runs": 1 }
+      }
+    },
+    "retrieved_sources": [
+      { "source": "XG boost research paper.pdf", "chunk_number": 22, "score": 0.5255, "text": "..." }
+    ],
+    "execution_trace": ["planning_completed", "retrieval_completed", "...", "decision_completed"]
+  }
+}
+```
+
+When the documents do not cover the question, `final_decision` has
+`"final_status": "no_answer"`, no `approved` field and `null` scores.
+An LLM provider failure fails the request once; it is never scored as
+an answer.
+
+---
+
+## Retrieval
+
+The planner routes each question to one of two strategies.
+
+**Passage search**, for questions about a fact:
+
+1. Vector search (`all-MiniLM-L6-v2`, cosine) finds chunks that mean
+   the same as the question.
+2. If the best match is below 0.25 similarity, the documents are not
+   about the question. The pipeline answers "not in the documents"
+   without calling the LLM.
+3. BM25 keyword search finds chunks with the question's exact terms,
+   which embeddings are weak at: names, acronyms, numbers.
+4. Reference-list chunks are dropped.
+5. The two rankings are merged with reciprocal rank fusion.
+
+**Whole-document retrieval**, for "summarise this paper": no single
+passage resembles such a question, so the retriever samples chunks
+across one document (the opening, the end and evenly spaced chunks in
+between). The document is the one the question names, or the most
+recently uploaded.
+
+Documents are split on sentence boundaries into 1000-character chunks
+with a 200-character overlap.
+
+| 45 questions over three papers | Hit@1 | Hit@3 | Hit@5 |
+|---|---|---|---|
+| Vector search only, no overlap | 0.40 | 0.67 | 0.76 |
+| Hybrid search, overlap, reference filter | **0.60** | **0.82** | **0.84** |
+
+The relevance cutoff blocks all 10 off-topic questions in the set and
+1 of the 45 answerable ones.
+
+---
+
+## Verification
+
+The answer is split into sentences, and each sentence is checked
+against the retrieved passages by an NLI model that decides whether
+the passage entails it.
+
+- **Two premise sizes.** A three-sentence window around the best match
+  is tried first, then whole chunks for sentences the window did not
+  confirm. Multi-sentence claims need the larger premise.
+- **Two models.** A small DeBERTa-v3 model checks every sentence. The
+  base model is only asked about sentences the small one did not
+  confirm. This is faster than the base model alone and scored at
+  least as well on the labelled set.
+- **No second LLM call.** Verification is local, deterministic and
+  costs nothing per request.
+
+| Method (60 labelled claims) | Accuracy | Unsupported-claim recall |
+|---|---|---|
+| Word overlap >= 70% (the original verifier) | 0.42 | 0.50 |
+| Base NLI model, whole passage | 0.95 | 1.00 |
+| **Small model, then base model (used here)** | **0.97** | **1.00** |
+
+The full comparison of nine configurations is in
+[`eval/README.md`](eval/README.md).
+
+### Scores in the response
+
+| Score | How it is computed |
+|---|---|
+| `verification_score` | Share of the answer's sentences the NLI check supports (entailment of 0.5 or more) |
+| `hallucination_ratio` | Share of sentences it could not support; the severity label also considers overconfident phrasing |
+| `agreement_score` | Cosine similarity between the retrieved text of different source files; `null` with a single source |
+| `confidence_score` | Weighted combination of quality, verification, hallucination, source agreement, retrieval similarity and the mode's pass/fail. Components that could not be measured are dropped and the rest rescaled |
+
+### Speed
+
+| Answer length | Base model only | Cascade |
+|---|---|---|
+| 10-11 sentences | 14 s | 5.5-7.7 s |
+| 12 sentences | 17 s | 3.0-4.4 s |
+| 17 sentences | 22-30 s | 5.1 s |
+
+The small model takes about 50 ms per check against 120 ms for the
+base model, and most sentences of a good answer are confirmed by it.
+
+---
+
+## Engineering decisions
+
+- **NLI instead of an LLM judge.** A second LLM call would add cost,
+  latency and a second source of hallucination. A local entailment
+  model gives a per-sentence verdict that is reproducible and can be
+  measured against labelled data.
+- **Measure before changing.** Each change to retrieval or
+  verification was accepted or rejected on the evaluation sets. ONNX
+  Runtime and 8-bit quantization were both tried for speed and
+  rejected: the first was not reliably faster on this CPU, the second
+  changed the model's outputs too much.
+- **LangGraph for the control flow.** The pipeline was first a
+  hand-written loop (see the first commit). Moving it to a state graph
+  made the retry and the early exits explicit edges that can be tested
+  one by one.
+- **Fail closed.** An off-topic question, an empty index and a
+  provider outage each have their own exit. None of them produces a
+  scored answer.
+- **Secrets stay server-side.** In the Docker setup the API key is
+  injected by nginx and is not in the JavaScript bundle.
+- **Hermetic tests.** The suite needs no network, so it runs the same
+  way on a laptop and in CI.
 
 ---
 
@@ -479,35 +358,52 @@ model are fakes. Everything runs in a temp folder.
 ```
 app/
   main.py                  FastAPI app
-  layer1_input_guard/      validation + blocking bad input
-  layer2_planner/          picks the retrieval strategy
-  layer3_rag/              embeddings, ChromaDB, retrieval, generation
-  layer4_critic/           rule-based critique + quality score
-  layer5_verification/     verification, hallucination, triangulation
-  layer6_orchestrator/     runs the whole pipeline, handles retries (LangGraph)
+  layer1_input_guard/      input validation, injection blocking
+  layer2_planner/          chooses the retrieval strategy
+  layer3_rag/              embeddings, ChromaDB, BM25, retrieval, generation
+  layer4_critic/           rule-based critique and quality score
+  layer5_verification/     NLI verification, hallucination ratio, source agreement
+  layer6_orchestrator/     LangGraph pipeline
   layer7_decision/         confidence, final decision, no-answer result
   layer8_observability/    logging, metrics, SQLite, traces
-  llm/                     provider switching
-  service/                 document upload + text extraction
-  utlis/                   text splitter
-
-edge/                      API routes, auth, rate limiting
+  llm/                     LLM provider clients
+  service/                 document ingestion and text extraction
+  utils/                   sentence-aware text splitter
+edge/                      API routes, authentication, rate limiting
 tests/                     pytest suite
-eval/                      retrieval and verifier evaluation (sets + scripts)
-data/uploads/              uploaded files
-data/vector_index/         ChromaDB
-logs/                      JSON logs + traces + SQLite
-web/                       React frontend (see web/README.md)
+eval/                      evaluation sets, scripts and results
+web/                       React + TypeScript frontend
 Dockerfile                 backend image
-web/Dockerfile             frontend image (build, then nginx)
-docker-compose.yml         runs both
+docker-compose.yml         backend + nginx
 ```
 
 ---
 
-## Todo
+## Scope and roadmap
 
-1. Larger evaluation sets taken from real questions and real answers
-2. Replace the regex planner with a small LLM classification call
-3. Rewrite follow-up questions using the chat history before searching
-4. LangGraph checkpointer for conversation memory, and streaming
+The project is a single-node service built to study one question: how
+far answer verification can go without a second LLM call. Its current
+boundaries, and what comes next:
+
+- **Evaluation data.** Both sets were written for this project (60
+  claims, 45 questions). They are large enough to rank methods; the
+  next step is a larger set sampled from real usage.
+- **Query understanding.** The planner is rule-based, and retrieval
+  searches with the latest question only. Next: an LLM classification
+  step and rewriting follow-up questions from the chat history.
+- **Scoring.** The quality and confidence scores use fixed weights.
+  Next: calibrate them against labelled answer correctness.
+- **Conversation state and streaming.** The client sends the chat
+  history with each request and receives the answer in one response.
+  Next: a LangGraph checkpointer and streamed node events.
+- **Scale.** The BM25 index and the rate limiter live in process
+  memory, which suits one instance and a few thousand chunks. A
+  multi-instance deployment would move both to a shared store.
+- **Formats and providers.** PDF and plain text are supported. Groq is
+  the tested provider; OpenAI and Together clients are included.
+
+---
+
+## License
+
+[MIT](LICENSE)
