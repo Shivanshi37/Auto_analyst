@@ -36,7 +36,10 @@ Also in the repository:
 
 - 87 tests that run in 5 seconds with no network, LLM or model download
 - One-command Docker setup (`docker compose up --build`)
-- The scripts and data behind every number above, in [`eval/`](eval/README.md)
+- The evaluation scripts, question sets and result tables, in
+  [`eval/`](eval/README.md). The text of the three papers is not
+  redistributed, so re-running the retrieval evaluation needs your own
+  copy of them; the timings were measured by hand
 
 ---
 
@@ -75,7 +78,7 @@ graph TD;
 | `no_answer` | Returns "not covered by the documents" without scoring |
 
 Before the graph runs, an input guard validates the question and
-blocks prompt-injection patterns. After it, the run is written to
+rejects a short list of known prompt-injection phrases. After it, the run is written to
 structured logs, a JSON trace and SQLite.
 
 Only two steps are expensive: generation (one LLM call, 1-2 s) and
@@ -160,7 +163,7 @@ Requests are rate-limited per client.
 | `POST /api/v1/analyze` | Ask a question and run the pipeline |
 | `POST /api/v1/upload` | Index a `.pdf` or `.txt` file (max 20 MB) |
 | `GET /api/v1/health` | Health check |
-| `GET /api/v1/ready` | Readiness check |
+| `GET /api/v1/ready` | Liveness probe (does not check the models or the index) |
 
 ```bash
 curl -X POST http://127.0.0.1:8000/api/v1/upload \
@@ -334,8 +337,8 @@ base model, and most sentences of a good answer are confirmed by it.
   latency and a second source of hallucination. A local entailment
   model gives a per-sentence verdict that is reproducible and can be
   measured against labelled data.
-- **Measure before changing.** Each change to retrieval or
-  verification was accepted or rejected on the evaluation sets. ONNX
+- **Measure before changing.** The retrieval and verification changes
+  in this version were accepted or rejected on the evaluation sets. ONNX
   Runtime and 8-bit quantization were both tried for speed and
   rejected: the first was not reliably faster on this CPU, the second
   changed the model's outputs too much.
