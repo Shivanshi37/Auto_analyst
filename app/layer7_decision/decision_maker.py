@@ -1,35 +1,12 @@
 """
 decision_maker.py
 
-Production-grade final decision engine.
+Builds the final decision for an answer.
 
-Purpose:
---------
-Creates the final user-facing
-AI decision payload.
-
-Responsibilities:
------------------
-1. Combine outputs from all agents
-2. Generate final recommendation
-3. Calculate confidence score
-4. Determine trustworthiness
-5. Produce explainable outputs
-6. Support enterprise orchestration
-7. Create human-readable summaries
-8. Handle approval/rejection logic
-
-Why This Matters:
------------------
-Previous layers produce analysis.
-
-This layer transforms analysis into:
-
-- actionable decision
-- trust assessment
-- explainable recommendation
-- user-facing response
-- governance-ready output
+Uses the confidence score already calculated (it is not recomputed)
+together with the verification mode's result to set approved or not,
+the trust level, a recommendation and the summaries returned to the
+client.
 """
 
 from typing import Dict, Any

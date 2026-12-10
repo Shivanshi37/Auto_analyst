@@ -1,41 +1,16 @@
 """
 confidence_calculator.py
 
-Production-grade confidence engine.
+Combines the checks into one confidence score.
 
-Purpose:
---------
-Calculates final confidence score
-for the entire AI pipeline.
+The score is a weighted average of quality, verification, hallucination
+ratio, source agreement, retrieval similarity and the verification
+mode's pass/fail. A component that could not be measured (for example
+source agreement with a single document) is left out and the other
+weights are rescaled.
 
-Responsibilities:
------------------
-1. Combine multi-agent evaluation metrics
-2. Apply weighted trust scoring
-3. Generate interpretable confidence
-4. Penalize hallucination risk
-5. Support adaptive weighting
-6. Detect confidence inconsistency
-7. Enable enterprise trust calibration
-
-Why This Matters:
------------------
-Confidence should NEVER rely
-on a single metric.
-
-Reliable AI confidence requires:
-
-- quality scoring
-- factual verification
-- hallucination analysis
-- source agreement
-- retrieval quality
-- strategy approval
-- risk analysis
-
-This module becomes the:
-"trust calibration engine"
-of the AI system.
+The weights are hand-chosen. They have not been calibrated against
+answer correctness.
 """
 
 from typing import Any, Dict, Optional
@@ -43,7 +18,7 @@ from typing import Any, Dict, Optional
 
 class ConfidenceCalculator:
     """
-    Enterprise-grade confidence engine.
+    Confidence engine.
     """
 
     # ======================================
@@ -376,7 +351,7 @@ class ConfidenceCalculator:
         confidence_score: float
     ) -> str:
         """
-        Convert score to enterprise grade.
+        Convert score to a letter grade.
         """
 
         if confidence_score >= 0.9:

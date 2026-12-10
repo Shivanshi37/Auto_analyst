@@ -1,55 +1,20 @@
 """
 layer3a_retriever.py
 
-Purpose:
---------
-Retrieves semantically relevant documents
-from the vector database.
+Finds the chunks a question should be answered from.
 
-Why Retrieval Matters:
-----------------------
-LLMs cannot remember large knowledge bases.
+Two strategies, chosen by the planner:
 
-Retrieval-Augmented Generation (RAG)
-solves this by:
-1. retrieving relevant information
-2. injecting context into LLM prompts
+- `retrieve`: for a question about a fact. Vector search and BM25
+  keyword search are merged with reciprocal rank fusion. Chunks that
+  are reference lists are dropped, and if no chunk is similar enough
+  to the question, nothing is returned.
 
-This improves:
-- factual accuracy
-- long-term memory
-- domain knowledge
-- document grounding
+- `retrieve_overview`: for a question about a whole document
+  ("summarise this paper"). Chunks are sampled from across one
+  document, with no similarity search.
 
-Architecture Flow:
-------------------
-User Query
-    ↓
-Generate Query Embedding
-    ↓
-Vector Similarity Search
-    ↓
-Retrieve Relevant Documents
-    ↓
-Context Builder
-    ↓
-LLM
-
-Current Retrieval Strategy:
----------------------------
-- Dense vector retrieval
-- Semantic similarity search
-- ChromaDB backend
-
-Future Upgrade Options:
------------------------
-Later may support:
-- hybrid retrieval
-- BM25 search
-- reranking
-- metadata filtering
-- multi-vector retrieval
-- contextual compression
+The settings were chosen with eval/retrieval_eval.py.
 """
 
 import logging
@@ -61,6 +26,10 @@ from app.layer3_rag.embeddings import (
     get_embedding_model
 )
 
+from app.layer3_rag.keyword_search import (
+    BM25Index,
+    reciprocal_rank_fusion
+)
 from app.layer3_rag.vector_store import (
     ChromaVectorStore
 )
@@ -121,81 +90,152 @@ class Retriever:
             else ChromaVectorStore()
         )
 
+        # Keyword index, built on first use (see _keyword_search).
+        self._keyword_signature = None
+        self._keyword_chunks: List[Dict] = []
+        self._keyword_index = None
+
+    # Below this similarity to the question, no chunk is about it.
+    # Chosen with eval/retrieval_eval.py: it blocked all ten
+    # off-topic questions and lost no answerable one.
+    MIN_RELEVANCE = 0.25
+
+    # Chunks taken from each ranking before the two are merged.
+    CANDIDATES = 20
+
     def retrieve(
         self,
         query: str,
         top_k: int = 3
     ) -> List[Dict]:
         """
-        Retrieve semantically relevant documents.
+        Find the chunks most likely to answer a question.
 
-        Flow:
-        -----
-        1. Validate query
-        2. Generate query embedding
-        3. Search vector DB
-        4. Return relevant results
+        1. Vector search: chunks that mean the same as the question.
+        2. If even the best of them is below MIN_RELEVANCE, the
+           documents are not about the question: return nothing.
+        3. Keyword search (BM25): chunks that contain the question's
+           exact terms, which embeddings are weak at (names,
+           acronyms, numbers).
+        4. Reference-list chunks are dropped; they match many
+           questions by vocabulary but never answer them.
+        5. The two rankings are merged with reciprocal rank fusion.
 
-        Args:
-            query:
-                User search query
-
-            top_k:
-                Number of results to retrieve
-
-        Returns:
-            List of retrieved documents
+        Every result carries its cosine similarity to the question
+        in `score`, however it was found.
         """
 
-        # =====================================
-        # Validate Query
-        # =====================================
         if not query or not query.strip():
 
             raise ValueError(
                 "Query cannot be empty"
             )
 
-        logger.info(
-            f"Retrieving documents | "
-            f"top_k={top_k}"
-        )
-
-        # =====================================
-        # Generate Query Embedding
-        # =====================================
-        #
-        # Convert text → semantic vector.
-        #
         query_embedding = (
             self.embedding_model.generate_embedding(
                 query
             )
         )
 
-        # =====================================
-        # Perform Vector Search
-        # =====================================
-        #
-        # Search semantically similar
-        # document embeddings.
-        #
-        results = self.vector_store.search(
-
+        vector_hits = self.vector_store.search(
             query_embedding=query_embedding,
-
-            top_k=top_k
+            top_k=self.CANDIDATES
         )
+
+        if not vector_hits:
+            return []
+
+        if vector_hits[0]["score"] < self.MIN_RELEVANCE:
+
+            logger.info(
+                "No relevant chunk | best similarity=%s",
+                vector_hits[0]["score"]
+            )
+
+            return []
+
+        vector_hits = [
+            hit
+            for hit in vector_hits
+            if not self._looks_like_references(hit["document"])
+        ]
+
+        keyword_hits = self._keyword_search(query)
+
+        by_id = {hit["id"]: hit for hit in keyword_hits}
+
+        # Vector hits carry a score, so they take precedence.
+        by_id.update({hit["id"]: hit for hit in vector_hits})
+
+        ranked_ids = reciprocal_rank_fusion([
+            [hit["id"] for hit in vector_hits],
+            [hit["id"] for hit in keyword_hits]
+        ])[:top_k]
+
+        results = [dict(by_id[chunk_id]) for chunk_id in ranked_ids]
+
+        unscored = [
+            result["id"]
+            for result in results
+            if result.get("score") is None
+        ]
+
+        if unscored:
+
+            scores = self.vector_store.similarities(
+                query_embedding,
+                unscored
+            )
+
+            for result in results:
+
+                if result.get("score") is None:
+
+                    result["score"] = scores.get(result["id"])
 
         logger.info(
-            f"Retrieved {len(results)} "
-            f"documents"
+            "Retrieved %s chunks | top_k=%s",
+            len(results),
+            top_k
         )
 
-        # =====================================
-        # Return Results
-        # =====================================
         return results
+
+    def _keyword_search(self, query: str) -> List[Dict]:
+        """
+        BM25 ranking over all chunks, without reference lists.
+
+        The keyword index lives in memory and is rebuilt when the
+        set of chunk ids changes (an upload or a delete). That is
+        fine for a few thousand chunks; a larger corpus would need
+        a search engine that keeps the index on disk.
+        """
+
+        ids = self.vector_store.chunk_ids()
+
+        signature = hash(tuple(sorted(ids)))
+
+        if signature != self._keyword_signature:
+
+            self._keyword_chunks = [
+                chunk
+                for chunk in self.vector_store.all_chunks()
+                if not self._looks_like_references(chunk["document"])
+            ]
+
+            self._keyword_index = BM25Index(
+                [chunk["document"] for chunk in self._keyword_chunks]
+            )
+
+            self._keyword_signature = signature
+
+        return [
+            self._keyword_chunks[index]
+            for index in self._keyword_index.rank(
+                query,
+                self.CANDIDATES
+            )
+        ]
 
     # =====================================
     # Document Overview Retrieval

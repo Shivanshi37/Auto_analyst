@@ -21,6 +21,7 @@ import {
 import { AbortedError, ApiError } from '@/services/apiClient'
 import { createMessage, useChatStore } from '@/store/chatStore'
 import { useSettingsStore } from '@/store/settingsStore'
+import { canCallApi } from '@/types/settings'
 import { toast } from '@/store/toastStore'
 import type { ChatMessage } from '@/types/chat'
 import { extractAnswer } from '@/utils/metrics'
@@ -146,7 +147,7 @@ export function useAnalyze(): UseAnalyzeResult {
       }
 
       const settings = useSettingsStore.getState()
-      if (!settings.apiKey) {
+      if (!canCallApi(settings.apiKey)) {
         toast.error(
           'API key required',
           'Every /api/v1 route requires x-api-key. Add it in Settings.',
@@ -205,7 +206,7 @@ export function useAnalyze(): UseAnalyzeResult {
       }
 
       const settings = useSettingsStore.getState()
-      if (!settings.apiKey) {
+      if (!canCallApi(settings.apiKey)) {
         toast.error('API key required', 'Add your API key in Settings.')
         return
       }

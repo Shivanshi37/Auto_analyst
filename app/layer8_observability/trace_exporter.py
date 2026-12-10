@@ -1,27 +1,9 @@
 """
 trace_exporter.py
 
-Purpose:
---------
-Exports complete pipeline execution traces.
-
-Responsibilities:
------------------
-1. Export structured execution reports
-2. Save full pipeline traces
-3. Enable debugging and replay
-4. Create portable JSON trace files
-
-Why This Matters:
------------------
-Production AI systems require:
-- traceability
-- debugging
-- auditability
-- reproducibility
-
-This module provides complete
-execution snapshots.
+Writes the full record of a request to
+logs/traces/<query_id>_trace.json: the plan, retrieved chunks, answer
+and every intermediate result.
 """
 
 import logging

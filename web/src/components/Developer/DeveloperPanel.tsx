@@ -3,26 +3,10 @@
  *
  * Inspection surface for a single assistant turn.
  *
- * WHAT IS AND IS NOT AVAILABLE
- * ----------------------------
- * The orchestrator assembles a rich `execution_payload` internally
- * (orchestrator.py:668) containing the plan, retrieved documents and
- * every intermediate agent result — but the value it RETURNS to the
- * gateway (orchestrator.py:770) is a narrower object:
- *
- *     status, query_id, final_decision, confidence_result,
- *     metrics_result, execution_trace
- *
- * The full payload goes only to the log file, the SQLite store and the
- * trace exporter. So these requested items cannot be shown here:
- *
- *     retrieved documents · similarity scores · chunk ids ·
- *     retrieved sources  · the generation prompt
- *
- * Rather than fabricate them, the Retrieval tab explains exactly where
- * they live and what one-line backend change would expose them. Every
- * other requested item — execution trace, logs/events, step timings,
- * token accounting — is real and rendered below.
+ * Everything shown comes from the `pipeline_result` of the response:
+ * execution trace, step timings, pipeline events, score breakdown and
+ * the retrieved chunks (`retrieved_sources`). The generation prompt is
+ * not returned by the API, so it is not shown.
  */
 
 import { useMemo, useState } from 'react'
@@ -33,7 +17,6 @@ import { estimateTokens, wordCount } from '@/utils/tokens'
 import { useCopy } from '@/hooks/useCopy'
 import { Button } from '@/components/common/Button'
 import {
-  AlertIcon,
   CheckIcon,
   ChevronRightIcon,
   CodeIcon,
@@ -65,6 +48,7 @@ export function DeveloperPanel({ message }: { message: ChatMessage }) {
   const metrics = pipeline?.metrics_result
 
   const trace = pipeline?.execution_trace ?? []
+  const sources = pipeline?.retrieved_sources ?? []
   const timings = metrics?.step_timings ?? {}
   const events = metrics?.pipeline_events ?? []
   const breakdown = pipeline?.confidence_result?.score_breakdown
@@ -339,41 +323,52 @@ export function DeveloperPanel({ message }: { message: ChatMessage }) {
 
           {/* ---------------- Retrieval ---------------- */}
           {tab === 'retrieval' && (
-            <div className="devunavailable">
-              <h4 className="devunavailable__title">
-                <AlertIcon size={15} />
-                Not exposed by this endpoint
+            <div className="devsection">
+              <h4 className="devsection__title">
+                {sources.length} retrieved chunk{sources.length === 1 ? '' : 's'}
+                {pipeline.retrieval_strategy &&
+                  ` · ${humanize(pipeline.retrieval_strategy)}`}
               </h4>
-              <p className="devunavailable__text">
-                Retrieved documents, similarity scores, chunk ids, source
-                labels and the generation prompt are all produced during the
-                run, but <code>POST /api/v1/analyze</code> does not return
-                them. The orchestrator builds a full{' '}
-                <code>execution_payload</code> and sends it to the logger, the
-                SQLite store and the trace exporter — while returning only:
-              </p>
-              <ul className="devunavailable__list">
-                <li>
-                  <code>status</code>, <code>query_id</code>
-                </li>
-                <li>
-                  <code>final_decision</code>, <code>confidence_result</code>
-                </li>
-                <li>
-                  <code>metrics_result</code>, <code>execution_trace</code>
-                </li>
-              </ul>
+              {sources.length === 0 ? (
+                <p className="devunavailable__text">
+                  No chunks were returned for this turn.
+                </p>
+              ) : (
+                <table className="devtable">
+                  <thead>
+                    <tr>
+                      <th>Source</th>
+                      <th>Chunk</th>
+                      <th>Similarity</th>
+                      <th>Text</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {sources.map((source, index) => (
+                      <tr key={`${source.source}-${source.chunk_number}-${index}`}>
+                        <td className="mono">{source.source ?? '—'}</td>
+                        <td className="num">{source.chunk_number ?? '—'}</td>
+                        <td className="num">
+                          {typeof source.score === 'number'
+                            ? source.score.toFixed(2)
+                            : '—'}
+                        </td>
+                        <td>
+                          {(source.text ?? '').slice(0, 280)}
+                          {(source.text ?? '').length > 280 && '…'}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
               <p
                 className="devunavailable__text"
                 style={{ marginTop: 'var(--space-3)' }}
               >
-                They are available server-side in{' '}
-                <code>logs/traces/</code> (via <code>TraceExporter</code>) and
-                in the daily log files, keyed by the{' '}
-                <code>query_id</code> shown in the metrics footer. Surfacing
-                them in this panel would mean adding those keys to the
-                orchestrator's return value — a backend change, deliberately
-                left out of scope.
+                Similarity is shown only for passage search. Whole-document
+                questions take chunks from across one document without a
+                similarity search.
               </p>
             </div>
           )}

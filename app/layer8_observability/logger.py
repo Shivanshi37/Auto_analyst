@@ -1,40 +1,11 @@
 """
 logger.py
 
-Production-grade structured pipeline logger.
+Structured logging to files.
 
-Purpose:
---------
-Handles enterprise-grade execution logging
-for the AI pipeline.
-
-Responsibilities:
------------------
-1. Structured JSON logging
-2. Pipeline execution tracing
-3. Error tracking
-4. Performance monitoring
-5. Daily log rotation
-6. Correlation ID tracking
-7. Observability support
-8. Audit-ready logging
-
-Why This Matters:
------------------
-Production AI systems require:
-
-- debugging visibility
-- observability
-- audit trails
-- latency tracking
-- failure tracing
-- compliance logging
-
-Without logs:
-    failures become invisible
-
-With structured logs:
-    full pipeline transparency
+Each query gets its own JSON Lines file (logs/<date>/<query_id>.jsonl)
+with one line per logged step, execution or error. Oversized files are
+rotated.
 """
 
 import logging
@@ -49,7 +20,7 @@ logger = logging.getLogger(__name__)
 
 class PipelineLogger:
     """
-    Enterprise-grade pipeline logger.
+    Pipeline logger.
     """
 
     LOG_BASE_PATH = "logs"
@@ -326,32 +297,5 @@ class PipelineLogger:
         cls.log_execution(
             query_id=query_id,
             log_data=step_payload,
-            level="INFO"
-        )
-
-    # ======================================
-    # Metrics Logging
-    # ======================================
-    @classmethod
-    def log_metrics(
-        cls,
-        query_id: str,
-        metrics: Dict[str, Any]
-    ):
-        """
-        Save pipeline metrics.
-        """
-
-        metrics_payload = {
-            "metrics": metrics,
-
-            "timestamp":
-                datetime.now()
-                .isoformat()
-        }
-
-        cls.log_execution(
-            query_id=query_id,
-            log_data=metrics_payload,
             level="INFO"
         )

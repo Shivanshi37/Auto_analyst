@@ -1,33 +1,20 @@
 """
 verifier.py
 
-Production-grade factual verification agent.
+Checks each sentence of an answer against the retrieved chunks.
 
-Purpose:
---------
-Validates whether generated responses
-are grounded in retrieved context.
+The answer is split into claims (headings and labels are skipped).
+Each claim is given to an entailment (NLI) model together with the
+source text most similar to it; see nli.py. To keep it fast, a claim
+is first checked against a short window of sentences, and only claims
+the window does not confirm are checked against whole chunks.
 
-Responsibilities:
------------------
-1. Detect unsupported claims
-2. Evaluate factual grounding
-3. Calculate hallucination risk
-4. Measure semantic alignment
-5. Validate source references
-6. Detect speculative language
-7. Score verification confidence
+A claim is verified, partially verified or unverified according to
+the entailment probability. The verification score is the share of
+supported claims.
 
-Why This Matters:
------------------
-LLMs can generate highly convincing
-but unsupported information.
-
-This layer improves:
-- trustworthiness
-- factual consistency
-- hallucination detection
-- grounded generation quality
+VERIFIER=overlap selects the original word-overlap check, kept as the
+baseline that eval/verifier_eval.py compares against.
 """
 
 import logging
@@ -106,6 +93,15 @@ class VerificationAgent:
 
     # Sentences per premise when NLI_PREMISE is "window".
     NLI_WINDOW_SENTENCES = 3
+
+    # Smaller model that checks every claim first; the main model
+    # (NLI_MODEL) is only asked about claims this one did not
+    # confirm. Set NLI_FAST_MODEL to an empty string to use the main
+    # model alone.
+    NLI_FAST_MODEL = os.getenv(
+        "NLI_FAST_MODEL",
+        "MoritzLaurer/DeBERTa-v3-small-mnli-fever-docnli-ling-2c"
+    )
 
     # ======================================
     # Main Verification
@@ -480,19 +476,38 @@ class VerificationAgent:
         best_entailment = [0.0] * len(claims)
         best_contradiction = [0.0] * len(claims)
 
+        # Each stage is (premise kind, premises per claim, model).
+        # A stage only looks at claims no earlier stage confirmed.
         if premise == "hybrid":
 
-            # Cheap pass first: one short window per claim. Claims it
-            # confirms are done. The rest are checked against whole
-            # chunks, which is slower but sees evidence spread over
-            # more sentences than a window holds.
+            # The cheap checks come first: a short window, then
+            # whole chunks, which see evidence spread over more
+            # sentences than a window holds.
             stages = [("window", 1), ("passage", None)]
 
         else:
 
             stages = [(premise, None)]
 
-        for kind, limit in stages:
+        fast_model = cls.NLI_FAST_MODEL if model_name is None else ""
+
+        if fast_model:
+
+            # The small model is about 2.4 times faster and, on
+            # eval/verifier_claims.json, accepted no unsupported
+            # claim. It rejects a few true ones, so whatever it does
+            # not confirm gets a second opinion from the main model.
+            plan = [
+                (kind, limit, fast_model) for kind, limit in stages
+            ] + [(stages[-1][0], None, model_name)]
+
+        else:
+
+            plan = [
+                (kind, limit, model_name) for kind, limit in stages
+            ]
+
+        for kind, limit, stage_model in plan:
 
             pending = [
                 index
@@ -514,7 +529,7 @@ class VerificationAgent:
                 ),
                 best_entailment=best_entailment,
                 best_contradiction=best_contradiction,
-                model_name=model_name
+                model_name=stage_model
             )
 
         return best_entailment, best_contradiction

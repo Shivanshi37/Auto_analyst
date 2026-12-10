@@ -1,0 +1,7 @@
+# Only requirements.txt, app/ and edge/ go into the backend image.
+*
+!requirements.txt
+!app
+!edge
+**/__pycache__
+**/*.pyc

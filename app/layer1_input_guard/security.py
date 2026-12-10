@@ -1,66 +1,14 @@
 """
 security.py
 
-Purpose:
---------
-Provides a lightweight security layer
-for incoming user requests.
+Blocks prompt-injection attempts.
 
-Why This Layer Exists:
-----------------------
-AI systems are vulnerable to:
-- prompt injection
-- jailbreak attempts
-- malicious commands
-- script injection
-- system manipulation attempts
+The question is matched against a list of regular expressions for
+known injection phrasing ("ignore previous instructions" and similar).
+A match is rejected with HTTP 403 before the pipeline runs.
 
-This module scans user input BEFORE
-it reaches:
-- orchestrators
-- agents
-- LLMs
-- databases
-- tools
-
-Responsibilities:
------------------
-1. Detect prompt injection attempts
-2. Detect malicious commands
-3. Detect dangerous HTML/script content
-4. Prevent unsafe system manipulation
-5. Block suspicious payloads
-
-Architecture Role:
-------------------
-Client Request
-    ↓
-Gateway
-    ↓
-Validator
-    ↓
-Security Guard
-    ↓
-Orchestrator
-    ↓
-Agents / LLM / Tools
-
-Current Security Model:
------------------------
-- Rule-based scanning
-- Lightweight keyword matching
-- Fast execution
-- Beginner-friendly
-
-Future Upgrade Ideas:
----------------------
-Later this can evolve into:
-- AI-based threat detection
-- semantic prompt injection detection
-- regex attack signatures
-- sandboxed execution
-- tool permission systems
-- content moderation APIs
+This is a pattern filter, not a classifier: a phrasing that is not on
+the list gets through.
 """
 
 import logging
@@ -96,7 +44,7 @@ class SecurityGuard:
     
     - prompt safety checks
 
-    Real enterprise systems additionally use:
+    Production systems additionally use:
     - WAFs
     - sandboxing
     - IAM policies

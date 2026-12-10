@@ -1,38 +1,12 @@
 """
 hallucination_detector.py
 
-Production-grade hallucination detector.
+Estimates how much of an answer is unsupported.
 
-Purpose:
---------
-Detect potentially hallucinated,
-fabricated, or weakly grounded claims.
-
-Responsibilities:
------------------
-1. Detect unsupported claims
-2. Estimate hallucination severity
-3. Identify risky language
-4. Detect fabricated certainty
-5. Analyze speculative wording
-6. Evaluate grounding confidence
-7. Flag suspicious statistics
-8. Detect source inconsistency
-
-Why This Matters:
------------------
-LLMs can generate:
-- fabricated facts
-- fake statistics
-- invented citations
-- unsupported certainty
-- misleading recommendations
-
-This layer improves:
-- factual trustworthiness
-- grounded generation
-- AI safety
-- response reliability
+The hallucination ratio comes from the verifier's counts of verified,
+partially verified and unverified claims; this module makes no model
+call of its own. It also flags risky wording by keyword: overconfident
+phrases, suspicious statistics and citation-like text.
 """
 
 import re

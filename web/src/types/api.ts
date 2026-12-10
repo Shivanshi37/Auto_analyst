@@ -30,11 +30,9 @@ export interface ApiChatMessage {
 /**
  * Verification modes.
  *
- * This is the union understood by VerificationStrategy.MODES
- * (layer5_verification/verification_strategy.py:60). Note that
- * InputValidator.ALLOWED_MODES currently permits only a SUBSET of these
- * — see src/config/verificationModes.ts, which is the authority on
- * which values are actually sendable.
+ * The five modes defined by VerificationStrategy.MODES
+ * (layer5_verification/verification_strategy.py). The backend accepts
+ * all of them; src/config/verificationModes.ts describes each one.
  */
 export type VerificationMode =
   | 'soft'
@@ -191,14 +189,26 @@ export interface MetricsResult {
 // pipeline_result  (Orchestrator.execute return value)
 // ===================================================================
 
+/** One retrieved chunk, as returned in `retrieved_sources`. */
+export interface RetrievedSource {
+  /** File the chunk came from. */
+  source?: string
+  chunk_number?: number | null
+  /** Cosine similarity to the question; null for whole-document retrieval. */
+  score?: number | null
+  text?: string
+}
+
 /**
  * The orchestrator has two distinct return shapes.
  *
- * Success (orchestrator.py:770):
+ * Success (Orchestrator._success):
  *   status, query_id, final_decision, confidence_result,
- *   metrics_result, execution_trace
+ *   metrics_result, retrieved_sources, retrieval_strategy,
+ *   execution_trace
  *
- * Failure after MAX_RETRIES (orchestrator.py:851):
+ * Failure (Orchestrator._failure: nothing indexed, the LLM provider
+ * failed, or an unexpected error):
  *   status, query_id, message, retry_count, last_error, metrics_result
  *
  * Both are modelled here as one optional-field object so the UI can
@@ -212,6 +222,10 @@ export interface PipelineResult {
   final_decision?: FinalDecision
   confidence_result?: ConfidenceResult
   execution_trace?: string[]
+  /** The chunks the answer was written from. */
+  retrieved_sources?: RetrievedSource[]
+  /** How the planner chose to retrieve. */
+  retrieval_strategy?: 'passage_search' | 'document_overview'
 
   // --- failure branch ---
   message?: string

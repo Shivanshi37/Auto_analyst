@@ -1,6 +1,16 @@
-# app/utils/text_splitter.py
+"""
+text_splitter.py
+
+Splits a document into chunks for embedding.
+
+Chunks are built from whole sentences, up to `chunk_size` characters.
+With `overlap` > 0 each chunk starts with the last sentences of the
+previous one (up to `overlap` characters), so a fact that sits on a
+chunk boundary is complete in at least one chunk.
+"""
 
 import re
+from typing import List
 
 
 class TextSplitter:
@@ -8,46 +18,50 @@ class TextSplitter:
     @staticmethod
     def split_text(
         text: str,
-        chunk_size: int = 1000
-    ):
-        """
-        Split text by sentences while
-        keeping chunks under chunk_size.
-        """
+        chunk_size: int = 1000,
+        overlap: int = 0
+    ) -> List[str]:
+        """Split text into sentence-aligned chunks."""
 
-        sentences = re.split(
-            r'(?<=[.!?])\s+',
-            text
-        )
+        sentences = [
+            sentence
+            for sentence in re.split(r"(?<=[.!?])\s+", text)
+            if sentence.strip()
+        ]
 
-        chunks = []
-        current_chunk = ""
+        chunks: List[str] = []
+
+        # Sentences of the chunk being built.
+        current: List[str] = []
+        current_length = 0
 
         for sentence in sentences:
 
-            if (
-                len(current_chunk) + len(sentence)
-                <= chunk_size
+            if current and (
+                current_length + len(sentence) > chunk_size
             ):
 
-                current_chunk += (
-                    sentence + " "
-                )
+                chunks.append(" ".join(current).strip())
 
-            else:
+                # Carry the tail of this chunk into the next one.
+                carried: List[str] = []
+                carried_length = 0
 
-                chunks.append(
-                    current_chunk.strip()
-                )
+                for previous in reversed(current):
 
-                current_chunk = (
-                    sentence + " "
-                )
+                    if carried_length + len(previous) > overlap:
+                        break
 
-        if current_chunk:
+                    carried.insert(0, previous)
+                    carried_length += len(previous) + 1
 
-            chunks.append(
-                current_chunk.strip()
-            )
+                current = carried
+                current_length = carried_length
+
+            current.append(sentence)
+            current_length += len(sentence) + 1
+
+        if current:
+            chunks.append(" ".join(current).strip())
 
         return chunks

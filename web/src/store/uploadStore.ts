@@ -7,7 +7,7 @@
  * no list, delete or fetch endpoint. Consequently:
  *
  *   - This list reflects uploads made from THIS browser only. Documents
- *     ingested by other clients, or by scripts/ingest_documents.py, are
+ *     ingested by other clients are
  *     in ChromaDB but cannot be enumerated here.
  *   - `remove` deletes the local record only. The file in data/uploads
  *     and its embeddings in ChromaDB are untouched. The UI says so.

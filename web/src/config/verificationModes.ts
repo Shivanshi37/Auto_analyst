@@ -8,9 +8,9 @@
  * accepts all of them in app/layer1_input_guard/validator.py
  * (ALLOWED_MODES). The request default is "hard".
  *
- * `accepted: false` entries are rendered but disabled, with the reason
- * shown. To enable them, add the name to ALLOWED_MODES in validator.py
- * and flip the flag here — no other frontend change is needed.
+ * A mode with `accepted: false` is hidden from the composer. All five
+ * are accepted today; the flag exists so a mode can be switched off
+ * here if the backend stops accepting it.
  */
 
 import type { VerificationMode } from '@/types/api'
@@ -95,9 +95,8 @@ export const ACCEPTED_MODES: VerificationMode[] = VERIFICATION_MODES.filter(
 /**
  * Default mode.
  *
- * `hard` matches what InputValidator falls back to when the mode is
- * empty (validator.py:249), so it is the backend's own notion of the
- * default — unlike the gateway's "balanced", which cannot validate.
+ * `hard` is also the backend's default when a request omits the mode
+ * (AnalyzeRequest in edge/gateway.py).
  */
 export const DEFAULT_VERIFICATION_MODE: VerificationMode = 'hard'
 

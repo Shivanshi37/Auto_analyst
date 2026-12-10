@@ -1,10 +1,8 @@
 # Auto-Analyst — Frontend
 
-React + TypeScript + Vite client for the Auto-Analyst multi-agent
-research and decision-intelligence backend.
-
-The backend was not modified. This client is written against the API
-exactly as it exists.
+React + TypeScript + Vite client for the Auto-Analyst backend: ask
+questions about uploaded documents and see the verification report for
+each answer.
 
 ---
 
@@ -23,14 +21,6 @@ The backend must be running separately:
 # from the repository root
 uvicorn app.main:app --reload --port 8000
 ```
-
-> **Windows:** start the backend with UTF-8 stdio, or every request fails
-> with a 500. See [Known backend issues](#known-backend-issues).
->
-> ```powershell
-> $env:PYTHONIOENCODING="utf-8"; $env:PYTHONUTF8="1"
-> python -m uvicorn app.main:app --port 8000
-> ```
 
 ### Configuration
 
@@ -66,9 +56,9 @@ src/
 ├── components/
 │   ├── Chat/         transcript, markdown, composer, empty state
 │   ├── Sidebar/      history, search, pin/rename/delete
-│   ├── Pipeline/     multi-agent stage visualisation
+│   ├── Pipeline/     pipeline stage visualisation
 │   ├── Metrics/      verification report, score cards, claims
-│   ├── Developer/    trace, timings, events, raw JSON
+│   ├── Developer/    trace, timings, events, retrieved chunks, raw JSON
 │   ├── Upload/       dropzone, ingestion status, preview
 │   ├── Settings/     connection, verification, model, appearance, data
 │   └── common/       Button, Modal, Toaster, Skeleton, Controls, Icons
@@ -99,7 +89,8 @@ Two files carry most of the domain knowledge:
 | `GET` | `/api/v1/health` | connection indicator |
 
 Request body is exactly what `AnalyzeRequest` declares — `query`,
-`verification_mode`, `messages` — and nothing else.
+`verification_mode`, `messages` — and nothing else. All five
+verification modes are accepted; the default is `hard`.
 
 ---
 
@@ -113,14 +104,17 @@ Hallucination ratio · Trust level · Hallucination risk · Confidence
 level · Reliability grade · Pipeline health · Recommendation ·
 Explainability summary · Trust summary · Calibration warnings ·
 Execution time · Retry count · Claim buckets · Execution trace ·
-Step timings · Pipeline events
+Step timings · Pipeline events · Retrieved chunks
+
+An honest "not in the documents" reply (`final_status: "no_answer"`)
+shows a **No answer found** badge, no grade, and `—` for every score.
 
 ---
 
-## Deliberate deviations from the brief
+## Limits of the current API
 
-These are places where the request could not be met literally without
-changing the backend. Each is surfaced in the UI rather than faked.
+Things the UI cannot do because the backend does not offer them. Each
+is stated in the UI rather than faked.
 
 ### 1. Streaming is a reveal animation, not network streaming
 
@@ -144,28 +138,16 @@ replaced by `resolveStagesFromResult`, which reads the real
 `execution_trace` and `step_timings`. Stages the backend never reported
 show as *not reached*, never as done.
 
-### 3. Four Developer-panel items are not obtainable
+### 3. The generation prompt is not shown
 
-Retrieved documents, similarity scores, chunk IDs and the generation
-prompt are **not returned** by `/analyze`.
-
-The orchestrator builds a full `execution_payload` containing all of
-them (`orchestrator.py:668`) but returns only a subset
-(`orchestrator.py:770`):
-
-```
-status · query_id · final_decision · confidence_result
-metrics_result · execution_trace
-```
-
-The full payload goes to the log files, the SQLite store and
-`TraceExporter` only. The Retrieval tab explains this and points at
-`logs/traces/`, keyed by `query_id`. Exposing them means adding those
-keys to the orchestrator's return value — a backend change.
+`/analyze` returns the retrieved chunks (`retrieved_sources`, shown in
+the Developer panel's Retrieval tab with file, chunk number and
+similarity) but not the prompt sent to the LLM. The full record of a
+request is written server-side to `logs/traces/`, keyed by `query_id`.
 
 ### 4. Provider / temperature / top-p / max tokens are not sent
 
-`AnalyzeRequest` has no such fields, and `edge/gateway.py:108`
+`AnalyzeRequest` has no such fields, and `edge/gateway.py`
 constructs `Orchestrator(provider="groq")` once at import time. These
 four controls are persisted as preferences and grouped under a banner
 stating plainly that they are not transmitted. Wiring them requires
@@ -184,72 +166,6 @@ retriever even though they cannot be listed.
 No tokenizer-accurate usage is returned. The backend derives its own
 `token_count` from `len(response.split())`. Counts shown are labelled
 approximate and must not be used for billing.
-
----
-
-## Known backend issues
-
-Found while integrating. **Not fixed** — the backend was out of scope —
-but the frontend is built to avoid or absorb each one.
-
-### A. Verification modes: the API contradicts itself
-
-Two components define the vocabulary:
-
-| Location | Value |
-| --- | --- |
-| `layer1_input_guard/validator.py:104` | `ALLOWED_MODES = ["hard", "soft"]` |
-| `layer5_verification/verification_strategy.py:60` | `strict`, `hard`, `balanced`, `soft`, `permissive` |
-
-Validation runs first, so **only `hard` and `soft` are reachable**. The
-other three are implemented but unreachable.
-
-Worse, `edge/gateway.py:137` declares:
-
-```python
-verification_mode: Optional[str] = "balanced"
-```
-
-A client that omits the field gets `"balanced"`, which the validator
-then rejects with **HTTP 400 — the default value fails its own
-validator**.
-
-*Handled by:* `src/config/verificationModes.ts` is the single source of
-truth. Only accepted modes are offered in the composer; the blocked ones
-appear struck-through in Settings with the reason. An explicit mode is
-always sent, so the broken default is never hit. To enable a mode, add
-it to `ALLOWED_MODES` and flip `accepted: true` — no other change.
-
-The UI labels map to real thresholds:
-
-| UI label | Sent | Min score | Retries |
-| --- | --- | --- | --- |
-| Fast | `soft` | 0.45 | no |
-| Strict | `hard` | 0.75 | yes |
-
-### B. Emoji logging crashes the pipeline on Windows
-
-`layer8_observability/logger.py` prints emoji (`📝`, `❌`). On a Windows
-console using cp1252 this raises `UnicodeEncodeError`.
-
-`UnicodeEncodeError` subclasses `ValueError`, so it is swallowed by the
-`except ValueError` handler in `edge/gateway.py:432`, whose own error
-logger then prints another emoji and raises again — producing a bare
-**HTTP 500 in ~8 ms with the real cause hidden**. The pipeline never
-runs.
-
-*Workaround:* start the backend with `PYTHONIOENCODING=utf-8` and
-`PYTHONUTF8=1` (see Quick start). A permanent fix would be to remove the
-emoji or attach a UTF-8 stream handler.
-
-### C. `execution_trace` accumulates across retries
-
-The trace list is not cleared between attempts, so a run with one retry
-returns 23 entries with 12 unique values.
-
-*Handled by:* stage resolution de-duplicates via a `Set`. The Developer
-panel intentionally shows the raw list, since the repetition is a useful
-signal that a retry happened.
 
 ---
 

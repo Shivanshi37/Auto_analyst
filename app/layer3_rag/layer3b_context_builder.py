@@ -1,53 +1,10 @@
 """
 layer3b_context_builder.py
 
-Purpose:
---------
-Builds clean, optimized, and grounded
-context for LLM generation.
+Builds the context string the generator receives.
 
-Why Context Building Matters:
------------------------------
-Raw retrieval results are often:
-- noisy
-- duplicated
-- too large
-- poorly formatted
-
-LLMs perform significantly better when:
-- context is structured
-- duplicates are removed
-- relevance is preserved
-- token usage is optimized
-
-Architecture Flow:
-------------------
-Retriever
-    ↓
-Context Builder
-    ↓
-Prompt Generator
-    ↓
-LLM
-
-Responsibilities:
------------------
-1. Extract retrieved documents
-2. Preserve retrieval ranking
-3. Remove duplicate content
-4. Limit context size
-5. Format context clearly
-6. Prepare grounded LLM context
-
-Future Upgrade Ideas:
----------------------
-Later this may support:
-- token-aware truncation
-- contextual compression
-- reranked context
-- metadata citations
-- source attribution
-- adaptive prompt building
+Takes the retrieved chunks, drops duplicates, and joins them up to a
+character limit so the prompt stays inside the model's context size.
 """
 
 from typing import List, Dict

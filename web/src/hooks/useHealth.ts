@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { checkHealth, type HealthCheckResult } from '@/services/healthService'
 import { useSettingsStore } from '@/store/settingsStore'
+import { canCallApi } from '@/types/settings'
 
 /**
  * Deliberately infrequent: /health shares the 20 req/min gateway rate
@@ -23,7 +24,7 @@ export function useHealth() {
   })
 
   const refresh = useCallback(async () => {
-    if (!apiKey) {
+    if (!canCallApi(apiKey)) {
       setHealth({
         state: 'unauthorized',
         detail: 'No API key configured. Add one in Settings.',
@@ -39,7 +40,7 @@ export function useHealth() {
     let cancelled = false
 
     const tick = async () => {
-      const result = apiKey
+      const result = canCallApi(apiKey)
         ? await checkHealth(apiKey)
         : {
             state: 'unauthorized' as const,

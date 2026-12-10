@@ -2,7 +2,7 @@
  * tokens.ts — token estimation.
  *
  * The backend does NOT return a real token count. In
- * orchestrator.py:659 it computes `token_count=len(response.split())`,
+ * Orchestrator._success it computes `token_count=len(response.split())`,
  * i.e. a whitespace word count, and feeds that into throughput. No
  * tokenizer output is exposed on /analyze.
  *

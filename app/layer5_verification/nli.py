@@ -96,8 +96,20 @@ class NLIModel:
         ]
 
 
-@lru_cache(maxsize=2)
-def get_nli_model(model_name: Optional[str] = None) -> NLIModel:
-    """Return the shared NLI model (loaded on first use)."""
+@lru_cache(maxsize=4)
+def _load(model_name: str) -> NLIModel:
 
     return NLIModel(model_name)
+
+
+def get_nli_model(model_name: Optional[str] = None) -> NLIModel:
+    """
+    Return the shared NLI model with that name, loaded on first use.
+    No name means the main model (NLI_MODEL).
+    """
+
+    return _load(model_name or NLI_MODEL_NAME)
+
+
+# Lets tests swap the model class and start from an empty cache.
+get_nli_model.cache_clear = _load.cache_clear

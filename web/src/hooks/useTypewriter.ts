@@ -6,7 +6,7 @@
  * IMPORTANT — this is a reveal animation, not network streaming.
  *
  * The backend has no streaming endpoint: POST /api/v1/analyze runs the
- * whole multi-agent pipeline (planner, retrieval, generation, critic,
+ * whole pipeline (planner, retrieval, generation, critic,
  * verification, triangulation, decision) and returns one JSON document.
  * Token-level streaming would require an SSE/WebSocket endpoint on the
  * backend, which is out of scope here.

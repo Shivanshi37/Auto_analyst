@@ -1,40 +1,11 @@
 """
 db_store.py
 
-Production-grade SQLite persistence layer.
+SQLite storage for runs (logs/query_history.db).
 
-Purpose:
---------
-Stores AI pipeline execution history,
-metrics, audit records, and analytics data.
-
-Responsibilities:
------------------
-1. Save execution history
-2. Store confidence metrics
-3. Persist verification data
-4. Enable analytics dashboards
-5. Support auditing/debugging
-6. Track pipeline reliability
-7. Store hallucination risk
-8. Support observability systems
-
-Why This Matters:
------------------
-File logs are useful for debugging.
-
-Database persistence enables:
-- analytics
-- dashboards
-- reliability tracking
-- historical analysis
-- audit trails
-- monitoring
-- performance reporting
-
-This becomes the:
-"persistent memory layer"
-of the AI runtime.
+Saves each execution, its metrics, gateway events and errors. Nothing
+in the application reads these tables back yet; they are a record for
+inspection with any SQLite client.
 """
 
 import threading
@@ -52,7 +23,7 @@ logger = logging.getLogger(__name__)
 
 class DatabaseStore:
     """
-    Enterprise-grade SQLite storage layer.
+    SQLite storage layer.
     """
 
     DATABASE_PATH = "logs/query_history.db"
@@ -420,169 +391,9 @@ class DatabaseStore:
                 .isoformat()
             ))
 
-    # ======================================
-    # Fetch Recent History
-    # ======================================
-    def fetch_history(
-        self,
-        limit: int = 10
-    ) -> List[Dict[str, Any]]:
-        """
-        Fetch recent executions.
-        """
 
-        query = """
-        SELECT *
-        FROM executions
-        ORDER BY created_at DESC
-        LIMIT ?
-        """
 
-        self.cursor.execute(
-            query,
-            (limit,)
-        )
 
-        rows = self.cursor.fetchall()
-
-        return [
-            dict(row)
-            for row in rows
-        ]
-
-    # ======================================
-    # Fetch Failed Runs
-    # ======================================
-    def fetch_failures(
-        self,
-        limit: int = 20
-    ) -> List[Dict[str, Any]]:
-        """
-        Fetch failed executions.
-        """
-
-        query = """
-        SELECT *
-        FROM executions
-        WHERE final_status != 'success'
-        ORDER BY created_at DESC
-        LIMIT ?
-        """
-
-        self.cursor.execute(
-            query,
-            (limit,)
-        )
-
-        rows = self.cursor.fetchall()
-
-        return [
-            dict(row)
-            for row in rows
-        ]
-
-    # ======================================
-    # Pipeline Statistics
-    # ======================================
-    def get_statistics(
-        self
-    ) -> Dict[str, Any]:
-        """
-        Generate analytics summary.
-        """
-
-        stats = {}
-
-        # ==============================
-        # Total Executions
-        # ==============================
-        self.cursor.execute("""
-        SELECT COUNT(*)
-        FROM executions
-        """)
-
-        stats["total_executions"] = (
-            self.cursor.fetchone()[0]
-        )
-
-        # ==============================
-        # Success Rate
-        # ==============================
-        self.cursor.execute("""
-        SELECT COUNT(*)
-        FROM executions
-        WHERE final_status = 'success'
-        """)
-
-        success_count = (
-            self.cursor.fetchone()[0]
-        )
-
-        total = max(
-            stats["total_executions"],
-            1
-        )
-
-        stats["success_rate"] = round(
-            success_count / total,
-            2
-        )
-
-        # ==============================
-        # Average Confidence
-        # ==============================
-        self.cursor.execute("""
-        SELECT AVG(confidence_score)
-        FROM executions
-        """)
-
-        avg_confidence = (
-            self.cursor.fetchone()[0]
-        )
-
-        stats["average_confidence"] = (
-            round(avg_confidence or 0, 2)
-        )
-
-        # ==============================
-        # Average Execution Time
-        # ==============================
-        self.cursor.execute("""
-        SELECT AVG(execution_time)
-        FROM executions
-        """)
-
-        avg_execution = (
-            self.cursor.fetchone()[0]
-        )
-
-        stats[
-            "average_execution_time"
-        ] = round(
-            avg_execution or 0,
-            2
-        )
-
-        return stats
-
-    # ======================================
-    # Cleanup Old Records
-    # ======================================
-    def cleanup_old_records(
-        self,
-        days: int = 30
-    ):
-        """
-        Delete old records.
-        """
-
-        with self.transaction():
-
-            self.cursor.execute(f"""
-            DELETE FROM executions
-            WHERE created_at <
-            datetime('now', '-{days} day')
-            """)
 
     # ======================================
     # Close Connection

@@ -28,6 +28,7 @@ import { useHealth } from '@/hooks/useHealth'
 import { API_BASE } from '@/services/apiClient'
 import { VERIFICATION_MODES, getModeInfo } from '@/config/verificationModes'
 import type { LlmProvider, ThemeMode } from '@/types/settings'
+import { KEY_AT_PROXY } from '@/types/settings'
 import type { VerificationMode } from '@/types/api'
 import { Modal, ConfirmDialog } from '@/components/common/Modal'
 import { Button } from '@/components/common/Button'
@@ -147,7 +148,11 @@ export function SettingsModal({ open, onClose }: SettingsModalProps) {
                   type={showKey ? 'text' : 'password'}
                   value={settings.apiKey}
                   onChange={(event) => settings.update('apiKey', event.target.value)}
-                  placeholder="Paste your AUTO_ANALYST_API_KEY"
+                  placeholder={
+                    KEY_AT_PROXY
+                      ? 'Not needed: the server adds the key'
+                      : 'Paste your AUTO_ANALYST_API_KEY'
+                  }
                   autoComplete="off"
                   spellCheck={false}
                 />
@@ -211,10 +216,7 @@ export function SettingsModal({ open, onClose }: SettingsModalProps) {
                 options={VERIFICATION_MODES.map((mode) => ({
                   value: mode.value,
                   label: mode.label,
-                  disabled: !mode.accepted,
-                  title: mode.accepted
-                    ? `${mode.description}\n\nSent as verification_mode="${mode.value}"`
-                    : `Blocked by the input guard. InputValidator.ALLOWED_MODES does not include "${mode.value}", so sending it returns HTTP 400.`,
+                  title: `${mode.description}\n\nSent as verification_mode="${mode.value}"`,
                 }))}
               />
 
@@ -248,23 +250,6 @@ export function SettingsModal({ open, onClose }: SettingsModalProps) {
                 </table>
               )}
 
-              <div className="settings__inactive-banner" style={{ marginTop: 'var(--space-4)' }}>
-                <span className="settings__inactive-icon">
-                  <AlertIcon size={15} />
-                </span>
-                <span>
-                  <strong>Two modes are struck through because the backend
-                  rejects them.</strong>{' '}
-                  <code>VerificationStrategy</code> implements five modes, but{' '}
-                  <code>InputValidator.ALLOWED_MODES</code> is{' '}
-                  <code>["hard", "soft"]</code>, and validation runs first — so
-                  anything else returns HTTP 400 before the pipeline starts. Add
-                  the name to <code>ALLOWED_MODES</code> in{' '}
-                  <code>validator.py</code> and set{' '}
-                  <code>accepted: true</code> in{' '}
-                  <code>src/config/verificationModes.ts</code> to enable it.
-                </span>
-              </div>
             </div>
 
             <div className="settings__section">
@@ -287,7 +272,7 @@ export function SettingsModal({ open, onClose }: SettingsModalProps) {
 
               <SwitchRow
                 label="Pipeline visualisation"
-                hint="Show the multi-agent stage progression beneath each answer."
+                hint="Show the pipeline stage progression beneath each answer."
                 checked={settings.showPipeline}
                 onChange={(value) => settings.update('showPipeline', value)}
               />

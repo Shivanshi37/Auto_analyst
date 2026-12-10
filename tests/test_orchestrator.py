@@ -1,5 +1,6 @@
 import pytest
 
+from app.layer6_orchestrator.orchestrator import Orchestrator
 from app.llm.llm_factory import LLMError
 
 from tests.conftest import FakeLLM
@@ -37,11 +38,11 @@ class RecordingRetriever:
 
 
 @pytest.fixture
-def pipeline(ingest, orchestrator_class):
+def pipeline(ingest):
     ingest("policy.txt", POLICY)
 
     def _build(llm):
-        orchestrator = orchestrator_class()
+        orchestrator = Orchestrator()
         orchestrator.generator.llm_client = llm
         orchestrator.retriever = RecordingRetriever()
         return orchestrator
@@ -108,7 +109,7 @@ def test_retry_widens_retrieval_and_recovers(pipeline):
     assert result["execution_trace"].count("retrieval_completed") == 1
     # Step timings cover both attempts, so they add up to the request.
     assert result["metrics_result"]["step_timings"]["generation"]["runs"] == 2
-    assert result["metrics_result"]["step_timings"]["planning"]["runs"] in (1, 2)
+    assert result["metrics_result"]["step_timings"]["planning"]["runs"] == 1
 
 
 def test_exhausted_retries_return_the_answer_unapproved(pipeline):
@@ -154,6 +155,15 @@ def test_honest_not_found_answer_is_not_scored_as_a_hallucination(pipeline):
     assert result["metrics_result"]["pipeline_health"] == "healthy"
 
 
+def test_verification_is_skipped_for_a_not_found_answer(pipeline):
+    llm = FakeLLM(["I could not find sufficient information in the retrieved documents."])
+
+    result = pipeline(llm).execute("What is the CEO's salary?", verification_mode="hard")
+
+    assert "verification_completed" not in result["execution_trace"]
+    assert result["execution_trace"][-1] == "no_answer_returned"
+    assert "verification" not in result["metrics_result"]["step_timings"]
+
 
 def test_llm_outage_fails_once_without_an_answer(pipeline):
     llm = FakeLLM(error=LLMError("provider down"))
@@ -167,8 +177,8 @@ def test_llm_outage_fails_once_without_an_answer(pipeline):
     assert len(llm.calls) == 1
 
 
-def test_empty_index_fails_with_a_clear_message(vector_store, orchestrator_class):
-    orchestrator = orchestrator_class()
+def test_empty_index_fails_with_a_clear_message(vector_store):
+    orchestrator = Orchestrator()
     llm = FakeLLM()
     orchestrator.generator.llm_client = llm
 
@@ -194,9 +204,20 @@ def test_history_reaches_the_llm(pipeline):
     assert [m["role"] for m in llm.calls[0]] == ["system", "user", "assistant", "user"]
 
 
+def test_graph_has_the_retry_loop(vector_store):
+    edges = {
+        (edge.source, edge.target)
+        for edge in Orchestrator().graph.get_graph().edges
+    }
+
+    # A rejected answer goes back to retrieval; an accepted one ends.
+    assert ("assess", "widen_search") in edges
+    assert ("widen_search", "retrieve") in edges
+    assert ("assess", "decide") in edges
+    assert ("decide", "__end__") in edges
 
 
-def test_unexpected_node_error_fails_without_raising(pipeline, orchestrator_class):
+def test_unexpected_node_error_fails_without_raising(pipeline):
     orchestrator = pipeline(FakeLLM([GROUNDED]))
 
     class BrokenRetriever:
@@ -209,3 +230,19 @@ def test_unexpected_node_error_fails_without_raising(pipeline, orchestrator_clas
 
     assert result["status"] == "failed"
     assert "vector store unavailable" in result["message"]
+
+
+def test_off_topic_question_is_a_no_answer_without_an_llm_call(pipeline, monkeypatch):
+    from app.layer3_rag.layer3a_retriever import Retriever
+
+    monkeypatch.setattr(Retriever, "MIN_RELEVANCE", 0.25)
+
+    llm = FakeLLM([GROUNDED])
+
+    result = pipeline(llm).execute("boiling point of ethanol", verification_mode="hard")
+
+    assert result["status"] == "success"
+    assert result["final_decision"]["final_status"] == "no_answer"
+    assert result["retrieved_sources"] == []
+    assert llm.calls == []
+    assert "generation_completed" not in result["execution_trace"]

@@ -1,48 +1,13 @@
 """
 verification_strategy.py
 
-Production-grade verification strategy engine.
+Applies the verification mode to a verification result.
 
-Purpose:
---------
-Controls verification policy decisions
-for grounded AI systems.
-
-Responsibilities:
------------------
-1. Apply configurable verification policies
-2. Handle hard vs soft fail logic
-3. Trigger retries or regeneration
-4. Define trust thresholds
-5. Support domain-specific strictness
-6. Risk-aware orchestration
-7. Confidence-based routing
-8. Enterprise safety enforcement
-
-Why This Matters:
------------------
-Different AI systems require
-different trust guarantees.
-
-Examples:
----------
-Medical AI:
-    → extremely strict verification
-
-Legal AI:
-    → strict source grounding
-
-Research assistant:
-    → moderate flexibility
-
-Creative AI:
-    → permissive verification
-
-This layer controls:
-- pipeline reliability
-- hallucination tolerance
-- retry behavior
-- approval decisions
+Each of the five modes (strict, hard, balanced, soft, permissive)
+sets a minimum verification score, the highest hallucination risk
+allowed, whether unverified claims are tolerated, and whether a
+failed answer should be retried. The result says whether the answer
+passed and whether a retry is recommended.
 """
 
 from typing import Dict, Any

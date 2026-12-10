@@ -49,6 +49,8 @@ Later may migrate to:
 
 import logging
 
+import numpy as np
+
 from typing import List, Dict, Optional
 
 from app.layer3_rag.chroma_client import (
@@ -341,6 +343,80 @@ class ChromaVectorStore:
             )
 
         return sources
+
+    def all_chunks(self) -> List[Dict]:
+        """
+        Return every chunk in the collection, without scores.
+
+        Used to build the keyword index, which needs the text of
+        all chunks.
+        """
+
+        results = self.collection.get(
+            include=["documents", "metadatas"]
+        )
+
+        return [
+            {
+                "id": chunk_id,
+                "document": document,
+                "distance": None,
+                "score": None,
+                "metadata": metadata
+            }
+            for chunk_id, document, metadata in zip(
+                results["ids"],
+                results["documents"],
+                results["metadatas"]
+            )
+        ]
+
+    def chunk_ids(self) -> List[str]:
+        """Ids of all chunks: a cheap way to see if the index changed."""
+
+        return self.collection.get(include=[])["ids"]
+
+    def similarities(
+        self,
+        query_embedding: List[float],
+        ids: List[str]
+    ) -> Dict[str, float]:
+        """
+        Cosine similarity between the query and the given chunks.
+
+        For chunks that were found by keyword search and therefore
+        have no similarity from the vector search.
+        """
+
+        if not ids:
+            return {}
+
+        results = self.collection.get(
+            ids=ids,
+            include=["embeddings"]
+        )
+
+        query = np.asarray(query_embedding, dtype=float)
+
+        query_norm = float(np.linalg.norm(query)) or 1.0
+
+        scores: Dict[str, float] = {}
+
+        for chunk_id, embedding in zip(
+            results["ids"],
+            results["embeddings"]
+        ):
+
+            vector = np.asarray(embedding, dtype=float)
+
+            norm = float(np.linalg.norm(vector)) or 1.0
+
+            scores[chunk_id] = round(
+                float(query @ vector) / (query_norm * norm),
+                4
+            )
+
+        return scores
 
     def get_document_chunks(
         self,

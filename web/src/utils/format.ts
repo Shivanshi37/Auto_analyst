@@ -35,8 +35,10 @@ export function formatDuration(seconds: unknown): string {
   if (!isNum(seconds) || seconds < 0) return '—'
   if (seconds < 1) return `${Math.round(seconds * 1000)}ms`
   if (seconds < 60) return `${seconds.toFixed(2)}s`
-  const mins = Math.floor(seconds / 60)
-  const rest = Math.round(seconds % 60)
+  // Round first, so 119.6 s is "2m 00s" and never "1m 60s".
+  const total = Math.round(seconds)
+  const mins = Math.floor(total / 60)
+  const rest = total % 60
   return `${mins}m ${String(rest).padStart(2, '0')}s`
 }
 

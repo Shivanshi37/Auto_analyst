@@ -1,44 +1,16 @@
 """
 gateway.py
 
-Enterprise-grade API gateway for
-the Auto-Analyst platform.
+HTTP routes of the Auto-Analyst API.
 
-Purpose:
---------
-Acts as the secure external entry point
-for the entire multi-agent AI runtime.
+    GET  /health    liveness check
+    GET  /ready     readiness check
+    POST /analyze   validate the question, run the pipeline, return
+                    the answer with its verification report
+    POST /upload    save a .pdf or .txt file and index it
 
-Responsibilities:
------------------
-1. Receive API requests
-2. Validate incoming payloads
-3. Execute security checks
-4. Apply rate limiting
-5. Generate request tracing
-6. Trigger orchestrator
-7. Handle failures gracefully
-8. Return structured AI responses
-9. Enable observability/auditing
-10. Support enterprise monitoring
-
-Architecture:
--------------
-Client
-   ↓
-Gateway
-   ↓
-Validation
-   ↓
-Security Guard
-   ↓
-Rate Limiter
-   ↓
-Orchestrator
-   ↓
-Decision Engine
-   ↓
-Observability Layer
+Rate limiting and the API-key check are attached in app/main.py, so
+they run before any route here.
 """
 
 import os
@@ -173,7 +145,7 @@ async def health_check():
 @router.get("/ready")
 async def readiness_check():
     """
-    Kubernetes/container readiness check.
+    Readiness check.
     """
 
     return {

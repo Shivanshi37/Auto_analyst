@@ -57,7 +57,7 @@ export const PIPELINE_STAGES: StageDefinition[] = [
   {
     key: 'planner',
     label: 'Planner',
-    description: 'Decomposes the query into a research plan',
+    description: 'Chooses passage search or whole-document retrieval',
     traceKey: 'planning_completed',
     timingKeys: ['planning'],
   },
@@ -130,6 +130,9 @@ const SECONDARY_TRACE_KEYS = new Set([
   'quality_scored',
   'strategy_completed',
   'confidence_calculated',
+  // Emitted instead of the verification stages when the answer is an
+  // honest "not in the documents"; those stages then show as skipped.
+  'no_answer_returned',
 ])
 
 /** Every trace token the backend can emit, for the Developer panel. */

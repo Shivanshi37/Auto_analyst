@@ -147,7 +147,7 @@ export function MessageBubble({
                 <span className="typing__dot" />
                 <span className="typing__dot" />
               </span>
-              <span>Running the multi-agent pipeline…</span>
+              <span>Running the pipeline…</span>
             </div>
 
             {showPipeline && (

@@ -1,29 +1,11 @@
 """
-document_ingestion_service.py
+document_ingestion.py
 
-Purpose:
---------
-Complete document ingestion pipeline.
+Indexes an uploaded file.
 
-Pipeline:
----------
-Document
-    ↓
-Extract Text
-    ↓
-Split into Chunks
-    ↓
-Generate Embeddings
-    ↓
-Store in ChromaDB
-
-Responsibilities:
------------------
-1. Read uploaded document
-2. Extract raw text
-3. Split into semantic chunks
-4. Generate embeddings
-5. Store vectors in ChromaDB
+Extracts the text, splits it into chunks, embeds them and stores them
+in ChromaDB with the file name, chunk number and upload time.
+Uploading a file with the same name replaces its earlier chunks.
 """
 
 import os
@@ -56,6 +38,13 @@ class DocumentIngestionService:
     """
     Handles complete document ingestion.
     """
+
+    # Characters per chunk, and how much of the previous chunk each
+    # chunk repeats. Measured with eval/retrieval_eval.py: overlap
+    # raised Hit@3 because a fact on a chunk boundary is then whole
+    # in one chunk.
+    CHUNK_SIZE = 1000
+    CHUNK_OVERLAP = 200
 
     def __init__(self):
 
@@ -98,7 +87,9 @@ class DocumentIngestionService:
         # Step 2 : Chunk Text
         # ====================================
         chunks = TextSplitter.split_text(
-            text
+            text,
+            chunk_size=self.CHUNK_SIZE,
+            overlap=self.CHUNK_OVERLAP
         )
 
         if not chunks:

@@ -1,0 +1,34 @@
+# Run the whole project:  docker compose up --build
+# Then open http://localhost:8080
+#
+# Needs a .env file next to this one (copy .env.example and fill it in).
+
+services:
+  backend:
+    build: .
+    env_file: .env
+    volumes:
+      - uploads:/app/data/uploads
+      - vector_index:/app/data/vector_index
+      - logs:/app/logs
+      # Embedding and NLI models, downloaded on first use (about 1 GB).
+      - models:/home/app/.cache/huggingface
+    restart: unless-stopped
+
+  web:
+    build: ./web
+    environment:
+      # Read from .env; nginx adds it to every API request.
+      AUTO_ANALYST_API_KEY: ${AUTO_ANALYST_API_KEY:?set AUTO_ANALYST_API_KEY in .env}
+    ports:
+      - "8080:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  uploads:
+  vector_index:
+  logs:
+  models:

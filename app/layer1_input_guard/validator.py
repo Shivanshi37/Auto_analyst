@@ -1,50 +1,14 @@
 """
 validator.py
 
-Purpose:
---------
-Validates and sanitizes incoming user input.
+Validates the request before the pipeline runs.
 
-Why Validation Matters:
------------------------
-User input should NEVER be trusted directly.
+- The question must be a string within the length limits; surrounding
+  whitespace is removed.
+- The verification mode must be one of the five that
+  VerificationStrategy defines.
 
-Without validation:
-- Empty requests may crash logic
-- Extremely large prompts may overload LLMs
-- Invalid modes may break workflows
-- Malformed input may create security issues
-
-This module ensures all incoming data is:
-- clean
-- safe
-- structured
-- predictable
-
-Responsibilities:
------------------
-1. Validate query length
-2. Remove unnecessary spaces
-3. Normalize user input
-4. Validate verification mode
-5. Return sanitized values
-
-Architecture Role:
-------------------
-This layer sits between:
-Gateway → Core AI Pipeline
-
-Flow:
------
-Client Request
-    ↓
-Gateway Route
-    ↓
-Validator
-    ↓
-Orchestrator
-    ↓
-AI Agents / Vector DB / LLM
+An invalid value is rejected with HTTP 400.
 """
 
 import re
@@ -96,7 +60,7 @@ class InputValidator:
     # =====================================
     #
     # hard:
-    #     strict multi-agent verification
+    #     strict verification
     #
     # soft:
     #     faster lightweight verification
@@ -288,5 +252,3 @@ class InputValidator:
         # Return Valid Mode
         # =====================================
         return mode
-        ''
-        ''

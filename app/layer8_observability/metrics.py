@@ -1,40 +1,12 @@
 """
 metrics.py
 
-Production-grade pipeline metrics collector.
+Per-request timing and run metrics.
 
-Purpose:
---------
-Tracks AI pipeline performance,
-health, reliability, and observability.
-
-Responsibilities:
------------------
-1. Measure execution latency
-2. Track retries and failures
-3. Monitor pipeline health
-4. Record verification confidence
-5. Track hallucination risk
-6. Measure throughput
-7. Generate observability metrics
-8. Support enterprise monitoring
-
-Why This Matters:
------------------
-Production AI systems require:
-
-- latency monitoring
-- reliability tracking
-- failure analysis
-- observability
-- performance benchmarking
-- SLA monitoring
-
-Without metrics:
-    invisible system behavior
-
-With metrics:
-    measurable AI reliability
+Times the whole request and each pipeline step. A step that runs more
+than once (a retry) has its time added up, so step timings account for
+the whole request. Also records events and derives throughput, a
+reliability score and a health label for the run.
 """
 
 import time
@@ -44,7 +16,7 @@ from typing import Dict, Any
 
 class MetricsCollector:
     """
-    Enterprise-grade metrics engine.
+    Metrics engine.
     """
 
     def __init__(self):
@@ -280,7 +252,7 @@ class MetricsCollector:
         token_count: int = 0
     ) -> Dict[str, Any]:
         """
-        Generate enterprise metrics.
+        Generate run metrics.
 
         Args:
             retry_count:

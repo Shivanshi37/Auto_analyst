@@ -9,6 +9,7 @@ import { uploadDocument, validateFile } from '@/services/uploadService'
 import { ApiError } from '@/services/apiClient'
 import { useUploadStore } from '@/store/uploadStore'
 import { useSettingsStore } from '@/store/settingsStore'
+import { canCallApi } from '@/types/settings'
 import { toast } from '@/store/toastStore'
 
 export function useUpload() {
@@ -18,7 +19,7 @@ export function useUpload() {
   const uploadFiles = useCallback(async (files: File[]) => {
     const settings = useSettingsStore.getState()
 
-    if (!settings.apiKey) {
+    if (!canCallApi(settings.apiKey)) {
       toast.error('API key required', 'The upload endpoint requires x-api-key.')
       return
     }

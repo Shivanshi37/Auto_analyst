@@ -52,6 +52,17 @@ export interface Settings {
   sendOnEnter: boolean
 }
 
+/**
+ * True in the Docker build, where nginx adds the x-api-key header to
+ * every API request, so the browser holds no key.
+ */
+export const KEY_AT_PROXY = import.meta.env.VITE_KEY_AT_PROXY === 'true'
+
+/** Whether a request can be sent: a key is set, or the proxy adds it. */
+export function canCallApi(apiKey: string): boolean {
+  return Boolean(apiKey) || KEY_AT_PROXY
+}
+
 export const DEFAULT_SETTINGS: Settings = {
   verificationMode: DEFAULT_VERIFICATION_MODE,
   apiKey: import.meta.env.VITE_API_KEY ?? '',

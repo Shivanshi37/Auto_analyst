@@ -128,6 +128,14 @@ nli.get_nli_model.cache_clear()
 nli.NLIModel = FakeNLIModel
 
 
+# The fake embedding counts shared words, so its similarities are on a
+# different scale from the real model's. The relevance cutoff is tuned
+# for the real model; tests that are about the cutoff set it themselves.
+from app.layer3_rag.layer3a_retriever import Retriever  # noqa: E402
+
+Retriever.MIN_RELEVANCE = 0.0
+
+
 @pytest.fixture
 def fake_llm():
     return FakeLLM()
@@ -161,11 +169,3 @@ def ingest(vector_store, tmp_path):
         return DocumentIngestionService().ingest(str(path))
 
     return _ingest
-
-
-@pytest.fixture
-def orchestrator_class():
-    """The orchestrator under test."""
-
-    from app.layer6_orchestrator.orchestrator import Orchestrator
-    return Orchestrator

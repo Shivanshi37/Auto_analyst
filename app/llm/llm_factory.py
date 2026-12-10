@@ -1,7 +1,7 @@
 """
 llm_factory.py
 
-Production-grade LLM factory.
+LLM factory.
 
 Features:
 ---------

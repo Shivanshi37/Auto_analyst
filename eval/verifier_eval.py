@@ -59,6 +59,7 @@ def report(name, predictions, labels):
 
 SMALL = "cross-encoder/nli-deberta-v3-small"
 DOCNLI = "MoritzLaurer/DeBERTa-v3-base-mnli-fever-docnli-ling-2c"
+SMALL_DOCNLI = "MoritzLaurer/DeBERTa-v3-small-mnli-fever-docnli-ling-2c"
 
 # (label, model, premise). The last row is what the application uses.
 CONFIGURATIONS = [
@@ -67,7 +68,11 @@ CONFIGURATIONS = [
     ("DocNLI, per sentence", DOCNLI, "sentence"),
     ("DocNLI, 3-sentence window", DOCNLI, "window"),
     ("DocNLI, whole passage", DOCNLI, "passage"),
-    ("DocNLI, window then passage (app)", DOCNLI, "hybrid"),
+    ("DocNLI, window then passage", DOCNLI, "hybrid"),
+    ("small DocNLI, window then passage", SMALL_DOCNLI, "hybrid"),
+    # model None = the application default: the small model first,
+    # the main model for claims the small one did not confirm.
+    ("small DocNLI, then DocNLI (app)", None, "hybrid"),
 ]
 
 THRESHOLD = VerificationAgent.NLI_VERIFIED_THRESHOLD

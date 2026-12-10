@@ -1,0 +1,6 @@
+node_modules
+dist
+# .env holds VITE_API_KEY; keep it out so it is not built into the bundle.
+.env
+.env.*
+*.tsbuildinfo

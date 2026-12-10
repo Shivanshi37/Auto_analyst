@@ -1,7 +1,7 @@
 """
 quality_scorer.py
 
-Production-grade response quality scorer.
+Response quality scorer.
 
 Purpose:
 --------

@@ -61,6 +61,13 @@ import logging
 import chromadb
 from chromadb.config import Settings
 
+# Telemetry is switched off below, but this ChromaDB version still
+# logs an error for every event it would have sent (its telemetry
+# code does not match the current posthog library). Silence that.
+logging.getLogger("chromadb.telemetry.product.posthog").setLevel(
+    logging.CRITICAL
+)
+
 
 # =====================================
 # Logger

@@ -8,6 +8,7 @@ import { Toaster } from '@/components/common/Toaster'
 import { ErrorBoundary } from '@/components/common/ErrorBoundary'
 import { useTheme } from '@/hooks/useTheme'
 import { useSettingsStore } from '@/store/settingsStore'
+import { canCallApi } from '@/types/settings'
 import { toast } from '@/store/toastStore'
 
 export default function App() {
@@ -19,7 +20,7 @@ export default function App() {
   // One-time nudge when no credential is configured: every /api/v1
   // route rejects requests without it, so the app is inert until set.
   useEffect(() => {
-    if (apiKey) return
+    if (canCallApi(apiKey)) return
     const timer = window.setTimeout(() => {
       toast.warning(
         'API key not configured',

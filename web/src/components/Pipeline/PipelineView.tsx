@@ -1,7 +1,7 @@
 /**
  * PipelineView.tsx
  *
- * Renders the multi-agent pipeline stages.
+ * Renders the pipeline stages.
  *
  * The panel distinguishes two modes and says which one it is in:
  *
@@ -43,7 +43,7 @@ export function PipelineView({
   return (
     <section
       className={cn('pipeline', compact && 'pipeline--compact')}
-      aria-label="Multi-agent pipeline progress"
+      aria-label="Pipeline progress"
     >
       <header className="pipeline__header">
         <span className="pipeline__title">

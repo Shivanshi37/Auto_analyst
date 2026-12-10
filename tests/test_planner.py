@@ -1,6 +1,7 @@
 import pytest
 
 from app.layer2_planner.planner import PlannerAgent
+from app.layer6_orchestrator.orchestrator import Orchestrator
 from app.layer3_rag.layer3a_retriever import Retriever
 
 from tests.conftest import FakeLLM
@@ -76,18 +77,16 @@ PAPER = " ".join(
 OTHER = "Refunds are issued within 14 days. Shipping takes five business days."
 
 
-def test_summary_request_uses_the_latest_upload(ingest, monkeypatch, orchestrator_class):
+def test_summary_request_uses_the_latest_upload(ingest, monkeypatch):
     # Small chunks so the paper spans many of them.
-    from app.utlis.text_splitter import TextSplitter
-    original = TextSplitter.split_text
-    monkeypatch.setattr(
-        TextSplitter, "split_text", staticmethod(lambda text: original(text, chunk_size=150))
-    )
+    from app.service.document_ingestion import DocumentIngestionService
+    monkeypatch.setattr(DocumentIngestionService, "CHUNK_SIZE", 150)
+    monkeypatch.setattr(DocumentIngestionService, "CHUNK_OVERLAP", 0)
 
     ingest("other.txt", OTHER)
     ingest("paper.txt", PAPER)
 
-    orchestrator = orchestrator_class()
+    orchestrator = Orchestrator()
     orchestrator.generator.llm_client = FakeLLM(
         ["Section 0 explains finding number 0 of the campus game study in detail."]
     )

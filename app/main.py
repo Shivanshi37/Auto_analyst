@@ -1,47 +1,17 @@
 """
 main.py
 
-Purpose:
---------
-Main entry point of the Auto-Analyst system.
+Entry point of the Auto-Analyst backend.
 
-This file bootstraps the entire backend application.
+Creates the FastAPI application, configures CORS, and mounts the
+gateway routes under /api/v1 behind the rate limiter and the API-key
+check.
 
-Responsibilities:
------------------
-1. Create FastAPI application
-2. Register API routes
-3. Attach security dependencies
-4. Configure middleware
-5. Manage startup/shutdown lifecycle
-6. Initialize global services
-
-Architecture Role:
-------------------
-main.py acts as the application container.
-
-It connects:
-- Edge layer
-- Security layer
-- API routes
-- Middleware
-- Future AI orchestration systems
-
-Flow:
------
-Client Request
-    ↓
-FastAPI App
-    ↓
-Security Layers
-    ├── Rate Limiter
-    └── API Authentication
-    ↓
-Gateway Router
-    ↓
-Orchestrator (future)
-    ↓
-AI Agents / Vector DB / LLMs
+    request
+      -> rate limiter        (edge/rate_limiter.py)
+      -> API-key check       (edge/auth.py)
+      -> gateway routes      (edge/gateway.py)
+      -> orchestrator        (app/layer6_orchestrator/orchestrator.py)
 """
 
 import logging
@@ -162,7 +132,7 @@ CORS_ALLOW_ORIGINS = [
 
 app = FastAPI(
     title="Auto-Analyst",
-    description="Multi-Agent Research & Decision System",
+    description="Document question answering with claim verification",
     version="1.0.0",
     lifespan=lifespan
 )
@@ -178,10 +148,7 @@ app = FastAPI(
 # Example:
 # React frontend → FastAPI backend
 #
-# IMPORTANT:
-# -----------
-# In production:
-# Replace "*" with actual frontend domain.
+# Allowed origins come from CORS_ALLOW_ORIGINS.
 #
 app.add_middleware(
     CORSMiddleware,

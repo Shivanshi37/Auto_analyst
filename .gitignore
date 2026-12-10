@@ -8,7 +8,6 @@ __pycache__/
 *.pyc
 .pytest_cache/
 venv/
-venv_frontend/
 .venv/
 
 # Runtime data (uploaded documents, vector index, logs)
@@ -16,14 +15,17 @@ data/uploads/
 data/vector_index/
 data/processed/
 data/metadata/
-chroma_db/
 logs/
 
 # Frontend build output
 web/node_modules/
 web/dist/
+*.tsbuildinfo
 
 # Editors / OS
 .idea/
 .vscode/
 .DS_Store
+
+# Text extracted from the evaluation documents (papers; not ours to publish)
+eval/corpus/

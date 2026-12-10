@@ -1,43 +1,19 @@
 """
 source_triangulator.py
 
-Production-grade source triangulation system.
+Measures agreement between source documents.
 
-Purpose:
---------
-Evaluates agreement across multiple
-retrieved sources to improve trust.
+Retrieved chunks are grouped by the file they came from. Each file's
+text is embedded and the files are compared with cosine similarity.
 
-Responsibilities:
------------------
-1. Detect cross-source agreement
-2. Detect conflicting claims
-3. Measure semantic consistency
-4. Estimate trust confidence
-5. Identify source diversity
-6. Penalize duplicate evidence
-7. Improve factual reliability
-
-Why This Matters:
------------------
-If multiple independent sources support
-the same claim:
-
-→ confidence increases
-
-If sources contradict each other:
-
-→ trust decreases
-
-This layer improves:
-- factual reliability
-- hallucination resistance
-- evidence confidence
-- multi-source validation
+Limits:
+- It needs at least two files. With one file, or with files about
+  unrelated topics, no agreement score is reported.
+- Embedding similarity shows that two files say similar things. It
+  cannot detect a contradiction, so no conflict score is reported.
 """
 
 import re
-from collections import Counter
 from typing import Dict, List, Any
 import numpy as np
 from sklearn.metrics.pairwise import cosine_similarity
@@ -51,7 +27,6 @@ class SourceTriangulator:
     and agreement analysis.
     """
 
-    MIN_OVERLAP_THRESHOLD = 0.5
 
     HIGH_AGREEMENT_THRESHOLD = 0.8
 

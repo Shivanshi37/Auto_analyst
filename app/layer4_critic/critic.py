@@ -1,7 +1,7 @@
 """
 critic.py
 
-Production-grade AI response critic.
+AI response critic.
 
 Purpose:
 --------
