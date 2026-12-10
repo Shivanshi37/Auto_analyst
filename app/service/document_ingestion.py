@@ -1,6 +1,4 @@
 """
-document_ingestion.py
-
 Indexes an uploaded file.
 
 Extracts the text, splits it into chunks, embeds them and stores them
@@ -18,7 +16,7 @@ from app.service.document_processor import (
     DocumentProcessor
 )
 
-from app.utlis.text_splitter import (
+from app.utils.text_splitter import (
     TextSplitter
 )
 
@@ -30,14 +28,11 @@ from app.layer3_rag.vector_store import (
     ChromaVectorStore
 )
 
-
 logger = logging.getLogger(__name__)
 
 
 class DocumentIngestionService:
-    """
-    Handles complete document ingestion.
-    """
+    """Handles complete document ingestion."""
 
     # Characters per chunk, and how much of the previous chunk each
     # chunk repeats. Measured with eval/retrieval_eval.py: overlap
@@ -47,7 +42,6 @@ class DocumentIngestionService:
     CHUNK_OVERLAP = 200
 
     def __init__(self):
-
         self.embedding_model = get_embedding_model()
 
         self.vector_store = ChromaVectorStore()
@@ -57,23 +51,15 @@ class DocumentIngestionService:
         file_path: str
     ) -> Dict:
         """
-        Complete ingestion pipeline.
+        Ingest one file: extract, chunk, embed and store.
 
-        Args:
-            file_path:
-                Uploaded document path.
-
-        Returns:
-            Dictionary containing ingestion statistics.
+        Returns a dict of ingestion statistics.
         """
 
         logger.info(
             f"Starting ingestion: {file_path}"
         )
 
-        # ====================================
-        # Step 1 : Extract Text
-        # ====================================
         text = DocumentProcessor.extract_text(
             file_path
         )
@@ -83,9 +69,6 @@ class DocumentIngestionService:
                 "No text extracted from document."
             )
 
-        # ====================================
-        # Step 2 : Chunk Text
-        # ====================================
         chunks = TextSplitter.split_text(
             text,
             chunk_size=self.CHUNK_SIZE,
@@ -101,18 +84,12 @@ class DocumentIngestionService:
             f"Generated {len(chunks)} chunks."
         )
 
-        # ====================================
-        # Step 3 : Generate Embeddings
-        # ====================================
         embeddings = (
             self.embedding_model.generate_embeddings(
                 chunks
             )
         )
 
-        # ====================================
-        # Step 4 : Create IDs
-        # ====================================
         ids = [
             str(uuid.uuid4())
             for _ in chunks
@@ -125,39 +102,24 @@ class DocumentIngestionService:
         # Re-uploading a file replaces its old chunks.
         self.vector_store.delete_by_source(source)
 
-        # ====================================
-        # Step 5 : Metadata
-        # ====================================
         metadatas: List[Dict] = []
 
         uploaded_at = time.time()
 
         for index in range(len(chunks)):
-
             metadatas.append({
-
                 "source": source,
-
                 # Lets "summarise this document" pick the most
                 # recently uploaded file.
                 "uploaded_at": uploaded_at,
-
                 "chunk_number": index,
-
                 "total_chunks": len(chunks)
             })
 
-        # ====================================
-        # Step 6 : Store in ChromaDB
-        # ====================================
         self.vector_store.add_documents(
-
             documents=chunks,
-
             embeddings=embeddings,
-
             ids=ids,
-
             metadatas=metadatas
         )
 
@@ -166,13 +128,9 @@ class DocumentIngestionService:
         )
 
         return {
-
             "status": "success",
-
             "file_path": file_path,
-
             "chunks": len(chunks),
-
             "message": (
                 "Document successfully indexed."
             )

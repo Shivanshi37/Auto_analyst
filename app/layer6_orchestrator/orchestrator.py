@@ -1,6 +1,4 @@
 """
-orchestrator.py
-
 The pipeline expressed as a LangGraph state graph.
 
 The control flow is declared as nodes and edges:
@@ -154,7 +152,6 @@ class Orchestrator:
     RECURSION_LIMIT = 50
 
     def __init__(self, provider: str = "groq"):
-
         self.provider = provider
 
         self.retriever = Retriever()
@@ -168,11 +165,8 @@ class Orchestrator:
 
         self.graph = self._build_graph()
 
-    # =====================================
     # Graph definition
-    # =====================================
     def _build_graph(self):
-
         graph = StateGraph(PipelineState)
 
         graph.add_node("plan", self._plan)
@@ -227,9 +221,7 @@ class Orchestrator:
 
         return graph.compile()
 
-    # =====================================
     # Nodes
-    # =====================================
     def _plan(
         self,
         state: PipelineState,
@@ -238,7 +230,6 @@ class Orchestrator:
         """Choose how to retrieve for this question."""
 
         with _timed(config, "planning"):
-
             plan = PlannerAgent.generate_plan(state["query"])
 
         return {
@@ -269,7 +260,6 @@ class Orchestrator:
         )
 
         with _timed(config, "retrieval"):
-
             # The plan decides how to retrieve: whole-document
             # questions get chunks sampled across one document,
             # everything else gets similarity search.
@@ -277,7 +267,6 @@ class Orchestrator:
                 state["plan"].get("retrieval_strategy")
                 == PlannerAgent.DOCUMENT_OVERVIEW
             ):
-
                 # A summary needs more context than a single fact,
                 # so it starts wider.
                 top_k = min(
@@ -291,20 +280,17 @@ class Orchestrator:
                 )
 
             else:
-
                 results = self.retriever.retrieve(
                     query,
                     top_k=top_k
                 )
 
         if not results:
-
             config["configurable"]["metrics"].add_event(
                 "empty_retrieval"
             )
 
             if not self.vector_store.chunk_ids():
-
                 # Nothing is indexed. Retrying cannot change that.
                 return {
                     "retrieval_results": [],
@@ -336,7 +322,6 @@ class Orchestrator:
         ]
 
         with _timed(config, "context_builder"):
-
             context = ContextBuilder.build_context(
                 results,
                 max_context_chars=(
@@ -367,9 +352,7 @@ class Orchestrator:
         """Write the answer from the retrieved context."""
 
         try:
-
             with _timed(config, "generation"):
-
                 response = self.generator.generate(
                     query=state["query"],
                     context=state["context"],
@@ -377,7 +360,6 @@ class Orchestrator:
                 )
 
         except LLMError as error:
-
             # The LLM client already retried with backoff. Running
             # the pipeline again would only multiply provider calls.
             config["configurable"]["metrics"].add_event(
@@ -410,7 +392,6 @@ class Orchestrator:
         response = state["generated_response"]
 
         with _timed(config, "critic"):
-
             critic_result = CriticAgent.evaluate(
                 query=state["query"],
                 response=response
@@ -419,7 +400,6 @@ class Orchestrator:
         average_score = state["average_retrieval_score"]
 
         with _timed(config, "quality_scoring"):
-
             quality_result = QualityScorer.calculate_score(
                 critic_result=critic_result,
                 response=response,
@@ -454,7 +434,6 @@ class Orchestrator:
         results = state["retrieval_results"]
 
         with _timed(config, "verification"):
-
             verification_result = VerificationAgent.verify(
                 response=response,
                 retrieved_context=state["context"],
@@ -464,7 +443,6 @@ class Orchestrator:
             )
 
         with _timed(config, "hallucination_detection"):
-
             hallucination_result = HallucinationDetector.detect(
                 response=response,
                 verified_claims=verification_result.get(
@@ -479,7 +457,6 @@ class Orchestrator:
             )
 
         with _timed(config, "triangulation"):
-
             # Each chunk carries the file it came from, so the
             # triangulator can tell real sources apart.
             triangulation_result = SourceTriangulator.triangulate(
@@ -518,14 +495,12 @@ class Orchestrator:
         hallucination_result = state["hallucination_result"]
 
         with _timed(config, "verification_strategy"):
-
             strategy_result = VerificationStrategy.evaluate(
                 verification_result=state["verification_result"],
                 mode=state["verification_mode"]
             )
 
         with _timed(config, "confidence_calculation"):
-
             confidence_result = ConfidenceCalculator.calculate(
                 quality_result=state["quality_result"],
                 verification_result=state["verification_result"],
@@ -562,7 +537,6 @@ class Orchestrator:
         ) and not insufficient_context
 
         if wants_retry and state["retry_count"] < self.MAX_RETRIES:
-
             config["configurable"]["metrics"].add_event(
                 "retry_triggered",
                 {
@@ -604,7 +578,6 @@ class Orchestrator:
         """Approve or reject the answer."""
 
         with _timed(config, "decision_making"):
-
             final_decision = DecisionMaker.make_decision(
                 query=state["query"],
                 generated_response=state["generated_response"],
@@ -644,12 +617,9 @@ class Orchestrator:
             ]
         }
 
-    # =====================================
     # Routing (conditional edges)
-    # =====================================
     @staticmethod
     def _after_retrieve(state: PipelineState) -> str:
-
         if state.get("error"):
             return "stop"
 
@@ -660,19 +630,16 @@ class Orchestrator:
 
     @staticmethod
     def _after_generate(state: PipelineState) -> str:
-
         return "stop" if state.get("error") else "critique"
 
     @staticmethod
     def _after_critique(state: PipelineState) -> str:
-
         if state["critic_result"].get("insufficient_context"):
             return "no_answer"
 
         return "verify"
 
     def _after_assess(self, state: PipelineState) -> str:
-
         # On the last attempt the answer is returned anyway, marked
         # as not approved by the decision step, instead of being
         # discarded.
@@ -684,9 +651,6 @@ class Orchestrator:
 
         return "decide"
 
-    # =====================================
-    # Main Execution
-    # =====================================
     def execute(
         self,
         query: str,
@@ -725,7 +689,6 @@ class Orchestrator:
         }
 
         try:
-
             state = self.graph.invoke(
                 initial_state,
                 config={
@@ -738,7 +701,6 @@ class Orchestrator:
             )
 
         except Exception as error:
-
             # A bug or an infrastructure failure inside a node.
             metrics.add_event(
                 "pipeline_error",
@@ -765,7 +727,6 @@ class Orchestrator:
             )
 
         if state.get("error"):
-
             return self._failure(
                 query_id,
                 metrics,
@@ -775,16 +736,13 @@ class Orchestrator:
 
         return self._success(query_id, metrics, state)
 
-    # =====================================
     # Responses
-    # =====================================
     def _success(
         self,
         query_id: str,
         metrics: MetricsCollector,
         state: PipelineState
     ) -> Dict[str, Any]:
-
         metrics.stop_timer()
 
         response = state["generated_response"]
@@ -812,7 +770,6 @@ class Orchestrator:
         )
 
         if not answered:
-
             metrics_result = clear_answer_metrics(metrics_result)
 
         # Retrieved chunks with their source and similarity, so
@@ -900,7 +857,6 @@ class Orchestrator:
         retry_count: int,
         message: str
     ) -> Dict[str, Any]:
-
         metrics.stop_timer()
 
         return {

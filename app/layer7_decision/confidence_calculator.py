@@ -1,6 +1,4 @@
 """
-confidence_calculator.py
-
 Combines the checks into one confidence score.
 
 The score is a weighted average of quality, verification, hallucination
@@ -17,13 +15,8 @@ from typing import Any, Dict, Optional
 
 
 class ConfidenceCalculator:
-    """
-    Confidence engine.
-    """
+    """Weighted confidence score for a pipeline result."""
 
-    # ======================================
-    # Default Weights
-    # ======================================
     DEFAULT_WEIGHTS = {
         "quality_score": 0.25,
         "verification_score": 0.25,
@@ -33,18 +26,12 @@ class ConfidenceCalculator:
         "strategy_score": 0.10
     }
 
-    # ======================================
-    # Confidence Thresholds
-    # ======================================
     HIGH_CONFIDENCE_THRESHOLD = 0.85
 
     MEDIUM_CONFIDENCE_THRESHOLD = 0.60
 
     LOW_CONFIDENCE_THRESHOLD = 0.40
 
-    # ======================================
-    # Main Confidence Calculation
-    # ======================================
     @classmethod
     def calculate(
         cls,
@@ -57,42 +44,17 @@ class ConfidenceCalculator:
         average_retrieval_score: Optional[float] = None
     ) -> Dict[str, Any]:
         """
-        Calculate final confidence score.
+        Calculate the final confidence score.
 
-        Args:
-            quality_result:
-                Output from QualityScorer
-
-            verification_result:
-                Output from VerificationAgent
-
-            hallucination_result:
-                Output from HallucinationDetector
-
-            triangulation_result:
-                Output from SourceTriangulator
-
-            strategy_result:
-                Output from VerificationStrategy
-
-            custom_weights:
-                Optional custom weighting
-
-        Returns:
-            Confidence analysis
+        Each *_result argument is the output of the matching pipeline
+        step. `custom_weights` replaces DEFAULT_WEIGHTS.
         """
 
-        # ==================================
-        # Weights
-        # ==================================
         weights = (
             custom_weights
             or cls.DEFAULT_WEIGHTS
         )
 
-        # ==================================
-        # Extract Metrics
-        # ==================================
         quality_score = (
             quality_result.get(
                 "final_quality_score",
@@ -153,17 +115,11 @@ class ConfidenceCalculator:
             else 0.0
         )
 
-        # ==================================
-        # Hallucination Confidence
-        # ==================================
         hallucination_score = max(
             0.0,
             1.0 - hallucination_ratio
         )
 
-        # ==================================
-        # Weighted Confidence
-        # ==================================
         components = {
             "quality_score": quality_score,
             "verification_score": verification_score,
@@ -207,27 +163,18 @@ class ConfidenceCalculator:
             min(1.0, confidence_score)
         )
 
-        # ==================================
-        # Confidence Level
-        # ==================================
         confidence_level = (
             cls._determine_level(
                 confidence_score
             )
         )
 
-        # ==================================
-        # Reliability Grade
-        # ==================================
         reliability_grade = (
             cls._calculate_grade(
                 confidence_score
             )
         )
 
-        # ==================================
-        # Calibration Analysis
-        # ==================================
         calibration_analysis = (
             cls._analyze_calibration(
                 quality_score=(
@@ -242,9 +189,6 @@ class ConfidenceCalculator:
             )
         )
 
-        # ==================================
-        # Trust Summary
-        # ==================================
         trust_summary = (
             cls._generate_summary(
                 confidence_score=(
@@ -259,148 +203,107 @@ class ConfidenceCalculator:
             )
         )
 
-        # ==================================
-        # Final Result
-        # ==================================
         return {
             "confidence_score": (
                 confidence_score
             ),
-
             "confidence_level": (
                 confidence_level
             ),
-
             "reliability_grade": (
                 reliability_grade
             ),
-
             "trust_summary": (
                 trust_summary
             ),
-
             "calibration_analysis": (
                 calibration_analysis
             ),
-
             "score_breakdown": {
                 "quality_score":
                     quality_score,
-
                 "verification_score":
                     verification_score,
-
                 "source_agreement":
                     source_agreement,
-
                 "hallucination_score":
                     hallucination_score,
-
                 "retrieval_score":
                     retrieval_score,
-
                 "strategy_score":
                     strategy_score
             },
-
             "excluded_components": excluded_components,
-
             "weights_used": weights
         }
 
-    # ======================================
-    # Confidence Level
-    # ======================================
     @classmethod
     def _determine_level(
         cls,
         confidence_score: float
     ) -> str:
-        """
-        Determine confidence label.
-        """
+        """Determine confidence label."""
 
         if (
             confidence_score
             >= cls.HIGH_CONFIDENCE_THRESHOLD
         ):
-
             return "high"
 
         elif (
             confidence_score
             >= cls.MEDIUM_CONFIDENCE_THRESHOLD
         ):
-
             return "medium"
 
         elif (
             confidence_score
             >= cls.LOW_CONFIDENCE_THRESHOLD
         ):
-
             return "low"
 
         return "very_low"
 
-    # ======================================
-    # Reliability Grade
-    # ======================================
     @staticmethod
     def _calculate_grade(
         confidence_score: float
     ) -> str:
-        """
-        Convert score to a letter grade.
-        """
+        """Convert score to a letter grade."""
 
         if confidence_score >= 0.9:
-
             return "A"
 
         elif confidence_score >= 0.8:
-
             return "B"
 
         elif confidence_score >= 0.7:
-
             return "C"
 
         elif confidence_score >= 0.6:
-
             return "D"
 
         return "F"
 
-    # ======================================
-    # Calibration Analysis
-    # ======================================
     @staticmethod
     def _analyze_calibration(
         quality_score: float,
         verification_score: float,
         hallucination_ratio: float
     ) -> Dict[str, Any]:
-        """
-        Detect confidence inconsistencies.
-        """
+        """Detect confidence inconsistencies."""
 
         warnings = []
 
-        # High quality but low verification
         if (
             quality_score > 0.8
             and verification_score < 0.5
         ):
-
             warnings.append(
                 "High fluency but weak "
                 "factual grounding."
             )
 
-        # High hallucination
         if hallucination_ratio > 0.5:
-
             warnings.append(
                 "Elevated hallucination risk."
             )
@@ -408,36 +311,28 @@ class ConfidenceCalculator:
         return {
             "well_calibrated":
                 len(warnings) == 0,
-
             "warnings":
                 warnings
         }
 
-    # ======================================
-    # Trust Summary
-    # ======================================
     @staticmethod
     def _generate_summary(
         confidence_score: float,
         confidence_level: str,
         hallucination_ratio: float
     ) -> str:
-        """
-        Human-readable trust summary.
-        """
+        """Human-readable trust summary."""
 
         if (
             confidence_level == "high"
             and hallucination_ratio < 0.2
         ):
-
             return (
                 "Response is highly "
                 "trustworthy."
             )
 
         if confidence_level == "medium":
-
             return (
                 "Response appears reasonably "
                 "reliable but should be "
@@ -445,7 +340,6 @@ class ConfidenceCalculator:
             )
 
         if confidence_level == "low":
-
             return (
                 "Response has limited "
                 "verification confidence."

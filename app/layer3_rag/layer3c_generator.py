@@ -1,18 +1,8 @@
 """
-layer3c_generator.py
+Generates the answer from the retrieved context.
 
-Reliable grounded response generator
-for Retrieval-Augmented Generation (RAG).
-
-Features:
----------
-- Strict grounding
-- Hallucination prevention
-- Empty context handling
-- Deterministic prompting
-- Context truncation
-- Error handling
-- Citation-friendly responses
+The prompt restricts the model to the supplied context and gives it
+a fixed sentence to reply with when the context has no answer.
 """
 
 from typing import Dict, List, Optional
@@ -24,10 +14,7 @@ from app.llm.llm_factory import (
 
 
 class Generator:
-    """
-    Generates grounded AI responses
-    using retrieved context only.
-    """
+    """Generates answers grounded in the retrieved context only."""
 
     MAX_CONTEXT_CHARS = 12000
 
@@ -46,14 +33,9 @@ class Generator:
         temperature: float = 0.1
     ):
         """
-        Initialize LLM provider.
+        Create the LLM client.
 
-        Args:
-            provider:
-                LLM provider name
-
-            temperature:
-                Lower value = more deterministic
+        A lower `temperature` gives more deterministic output.
         """
 
         self.temperature = temperature
@@ -66,21 +48,17 @@ class Generator:
         self,
         context: str
     ) -> str:
-        """
-        Clean and truncate context.
-        """
+        """Clean and truncate context."""
 
         if not context:
             return ""
 
         context = context.strip()
 
-        # Remove excessive whitespace
         context = " ".join(
             context.split()
         )
 
-        # Truncate oversized context
         if len(context) > self.MAX_CONTEXT_CHARS:
             context = context[
                 : self.MAX_CONTEXT_CHARS
@@ -89,11 +67,10 @@ class Generator:
         return context
 
     def _build_prompt(
-    self,
-    query: str,
-    context: str
-) -> str:
-
+        self,
+        query: str,
+        context: str
+    ) -> str:
         return f"""
     You are an expert AI research assistant.
 
@@ -201,7 +178,6 @@ class Generator:
         # "explain the second point". Only user/assistant roles are
         # forwarded so a client cannot inject a system message.
         for message in (history or [])[-self.MAX_HISTORY_MESSAGES:]:
-
             role = message.get("role")
             content = (message.get("content") or "").strip()
 

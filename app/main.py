@@ -1,6 +1,4 @@
 """
-main.py
-
 Entry point of the Auto-Analyst backend.
 
 Creates the FastAPI application, configures CORS, and mounts the
@@ -21,38 +19,10 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Depends
 from fastapi.middleware.cors import CORSMiddleware
 
-# =====================================
-# Edge Layer Imports
-# =====================================
-#
-# Gateway:
-# Main API entry routes
-#
 from edge.gateway import router as gateway_router
-
-#
-# Rate Limiter:
-# Prevents API abuse/spam
-#
 from edge.rate_limiter import check_rate_limit
-
-#
-# Authentication:
-# Validates API keys
-#
 from edge.auth import verify_api_key
 
-
-# =====================================
-# Configure Logging
-# =====================================
-#
-# Logging helps monitor:
-# - server activity
-# - errors
-# - debugging
-# - request tracing
-#
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s | %(levelname)s | %(message)s"
@@ -61,63 +31,15 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 
-# =====================================
-# Application Lifecycle Manager
-# =====================================
-#
-# Modern FastAPI lifecycle handler.
-#
-# Replaces:
-# @app.on_event("startup")
-# @app.on_event("shutdown")
-#
-# Better for:
-# - database connections
-# - Redis connections
-# - model loading
-# - async resources
-#
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-
-    # =================================
-    # Startup Logic
-    # =================================
     logger.info("Auto-Analyst server started")
-
-    #
-    # Future startup tasks:
-    #
-    # - connect Redis
-    # - initialize vector DB
-    # - preload ML models
-    # - initialize orchestrator
-    # - warm caches
-    #
 
     yield
 
-    # =================================
-    # Shutdown Logic
-    # =================================
     logger.info("Auto-Analyst server stopped")
 
-    #
-    # Future cleanup:
-    #
-    # - close DB connections
-    # - flush logs
-    # - cleanup workers
-    # - save checkpoints
-    #
 
-
-# =====================================
-# Create FastAPI Application
-# =====================================
-#
-# Central API application object.
-#
 # Browser origins allowed to call the API. A wildcard together with
 # credentials would let any website call the API from a visitor's
 # browser, so the list is explicit and configurable.
@@ -137,117 +59,30 @@ app = FastAPI(
     lifespan=lifespan
 )
 
-
-# =====================================
-# CORS Middleware
-# =====================================
-#
-# Allows frontend applications
-# to communicate with backend.
-#
-# Example:
-# React frontend → FastAPI backend
-#
-# Allowed origins come from CORS_ALLOW_ORIGINS.
-#
 app.add_middleware(
     CORSMiddleware,
-
     allow_origins=CORS_ALLOW_ORIGINS,
-
     allow_credentials=True,
-
     allow_methods=["*"],
-
     allow_headers=["*"],
 )
 
 
-# =====================================
-# Root Route
-# =====================================
-#
-# Basic health/status endpoint.
-#
-# Useful for:
-# - uptime monitoring
-# - testing deployment
-# - load balancer checks
-#
 @app.get("/")
-
 async def root():
-
     return {
         "message": "Auto-Analyst API is running",
         "status": "healthy"
     }
 
 
-# =====================================
-# Register Gateway Routes
-# =====================================
-#
-# include_router() mounts all routes
-# from gateway.py into the app.
-#
-# Dependencies:
-# -------------
-# These run BEFORE every gateway request.
-#
-# Request Flow:
-# -------------
-#
-# Client Request
-#     ↓
-# Rate Limiter
-#     ↓
-# Authentication
-#     ↓
-# Gateway Route
-#
+# The rate limiter and the API-key check run before every gateway route.
 app.include_router(
-
     gateway_router,
-
-    # API route prefix
-    #
-    # Final endpoint:
-    # /api/v1/analyze
-    #
     prefix="/api/v1",
-
-    # Route grouping in Swagger docs
     tags=["Gateway"],
-
-    # Global dependencies
-    #
-    # Applied to ALL gateway routes.
-    #
     dependencies=[
-
-        # Prevent request spam
         Depends(check_rate_limit),
-
-        # Verify API key
         Depends(verify_api_key)
     ]
 )
-
-
-# =====================================
-# Future Architecture Expansion
-# =====================================
-#
-# Later you may register:
-#
-# app.include_router(agent_router)
-# app.include_router(admin_router)
-# app.include_router(metrics_router)
-#
-# Example:
-#
-# /api/v1/agents
-# /api/v1/admin
-# /api/v1/metrics
-#

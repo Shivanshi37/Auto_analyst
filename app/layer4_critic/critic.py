@@ -1,34 +1,9 @@
 """
-critic.py
+Heuristic critic for generated answers.
 
-AI response critic.
-
-Purpose:
---------
-Evaluates generated responses for:
-
-- completeness
-- grounding quality
-- hallucination risk
-- reasoning quality
-- recommendation quality
-- comparison coverage
-- citation presence
-- factual consistency
-- response structure
-- research sufficiency
-
-Features:
----------
-- Structured evaluation
-- Multiple quality dimensions
-- Hallucination heuristics
-- Scoring system
-- Recommendation validation
-- Comparison validation
-- Source validation
-- Research gap detection
-- Production-ready architecture
+Scores an answer on completeness, grounding, hallucination risk,
+reasoning, citations and structure, and checks that comparison and
+recommendation questions are answered as such.
 """
 
 import re
@@ -36,14 +11,11 @@ from typing import Dict, List, Any
 
 
 class CriticAgent:
-    """
-    Evaluates generated answer quality.
-    """
+    """Evaluates generated answer quality."""
 
     MIN_RESPONSE_LENGTH = 80
 
     REQUIRED_SECTIONS = []
-
 
     HALLUCINATION_PHRASES = [
         "generally known",
@@ -84,28 +56,13 @@ class CriticAgent:
         "citations"
     ]
 
-    # ======================================
-    # Main Evaluation
-    # ======================================
     @classmethod
     def evaluate(
         cls,
         query: str,
         response: str
     ) -> Dict[str, Any]:
-        """
-        Evaluate response quality.
-
-        Args:
-            query:
-                Original user query
-
-            response:
-                Generated response
-
-        Returns:
-            Structured evaluation
-        """
+        """Evaluate the response to `query` and return the evaluation."""
 
         issues: List[str] = []
 
@@ -122,20 +79,12 @@ class CriticAgent:
 
         response_lower = response.lower()
 
-        # ==================================
-        # Empty Response Check
-        # ==================================
         if not response.strip():
-
             return cls._failed_result(
                 "Empty response generated."
             )
 
-        # ==================================
-        # Length Check
-        # ==================================
         if len(response) < cls.MIN_RESPONSE_LENGTH:
-
             issues.append(
                 "Response is short."
             )
@@ -146,21 +95,15 @@ class CriticAgent:
 
             scores["completeness"] -= 0.2
 
-        # ==================================
-        # Structure Validation
-        # ==================================
         missing_sections = []
 
         for section in cls.REQUIRED_SECTIONS:
-
             if section not in response_lower:
-
                 missing_sections.append(
                     section
                 )
 
         if missing_sections:
-
             issues.append(
                 f"Missing sections: "
                 f"{', '.join(missing_sections)}"
@@ -172,9 +115,6 @@ class CriticAgent:
 
             scores["structure"] -= 0.4
 
-        # ==================================
-        # Recommendation Check
-        # ==================================
         has_recommendation = any(
             keyword in response_lower
             for keyword in (
@@ -183,7 +123,6 @@ class CriticAgent:
         )
 
         if not has_recommendation:
-
             issues.append(
                 "Recommendation missing."
             )
@@ -194,9 +133,6 @@ class CriticAgent:
 
             scores["reasoning"] -= 0.2
 
-        # ==================================
-        # Comparison Query Validation
-        # ==================================
         comparison_keywords = [
             "vs",
             "compare",
@@ -210,7 +146,6 @@ class CriticAgent:
         )
 
         if is_comparison_query:
-
             has_advantages = any(
                 keyword in response_lower
                 for keyword in (
@@ -226,7 +161,6 @@ class CriticAgent:
             )
 
             if not has_advantages:
-
                 issues.append(
                     "Advantages comparison missing."
                 )
@@ -238,7 +172,6 @@ class CriticAgent:
                 scores["reasoning"] -= 0.2
 
             if not has_disadvantages:
-
                 issues.append(
                     "Disadvantages comparison missing."
                 )
@@ -249,23 +182,17 @@ class CriticAgent:
 
                 scores["reasoning"] -= 0.2
 
-        # ==================================
-        # Hallucination Detection
-        # ==================================
         hallucination_hits = []
 
         for phrase in (
             cls.HALLUCINATION_PHRASES
         ):
-
             if phrase in response_lower:
-
                 hallucination_hits.append(
                     phrase
                 )
 
         if hallucination_hits:
-
             issues.append(
                 "Potential hallucination indicators detected."
             )
@@ -276,9 +203,6 @@ class CriticAgent:
 
             scores["grounding"] -= 0.5
 
-        # ==================================
-        # Citation / Source Validation
-        # ==================================
         has_sources = any(
             keyword in response_lower
             for keyword in (
@@ -287,7 +211,6 @@ class CriticAgent:
         )
 
         if not has_sources:
-
             issues.append(
                 "Sources or citations missing."
             )
@@ -298,23 +221,16 @@ class CriticAgent:
 
             scores["grounding"] -= 0.2
 
-        # ==================================
-        # Numeric Claim Validation
-        # ==================================
         numbers = re.findall(
             r"\d+(?:\.\d+)?",
             response
         )
 
         if len(numbers) > 10:
-
             suggestions.append(
                 "Verify numeric claims carefully."
             )
 
-        # ==================================
-        # Research Sufficiency
-        # ==================================
         # The prompt tells the model to say this when the documents
         # do not contain the answer. That is a correct answer, so it
         # is reported separately and does not trigger a retry.
@@ -337,12 +253,8 @@ class CriticAgent:
                 for phrase in uncertainty_phrases
             )
         ):
-
             needs_more_research = True
 
-        # ==================================
-        # Final Scoring
-        # ==================================
         overall_score = round(
             (
                 scores["completeness"]
@@ -353,30 +265,20 @@ class CriticAgent:
             2
         )
 
-        # Clamp scores
         overall_score = max(
             0.0,
             min(1.0, overall_score)
         )
 
-        # ==================================
-        # Quality Label
-        # ==================================
         if overall_score >= 0.85:
-
             quality = "high"
 
         elif overall_score >= 0.6:
-
             quality = "medium"
 
         else:
-
             quality = "low"
 
-        # ==================================
-        # Final Result
-        # ==================================
         return {
             "status": "evaluated",
             "quality": quality,
@@ -400,16 +302,11 @@ class CriticAgent:
             )
         }
 
-    # ======================================
-    # Failure Result
-    # ======================================
     @staticmethod
     def _failed_result(
         reason: str
     ) -> Dict[str, Any]:
-        """
-        Standard failed evaluation.
-        """
+        """Standard failed evaluation."""
 
         return {
             "status": "failed",

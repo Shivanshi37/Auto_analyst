@@ -1,6 +1,4 @@
 """
-source_triangulator.py
-
 Measures agreement between source documents.
 
 Retrieved chunks are grouped by the file they came from. Each file's
@@ -22,11 +20,7 @@ from app.layer3_rag.embeddings import get_embedding_model
 
 
 class SourceTriangulator:
-    """
-    Performs multi-source validation
-    and agreement analysis.
-    """
-
+    """Measures agreement between the retrieved source documents."""
 
     HIGH_AGREEMENT_THRESHOLD = 0.8
 
@@ -34,9 +28,6 @@ class SourceTriangulator:
 
     MIN_CLAIM_LENGTH = 15
 
-    # ======================================
-    # Main Triangulation
-    # ======================================
     @classmethod
     def triangulate(
         cls,
@@ -45,39 +36,19 @@ class SourceTriangulator:
         """
         Analyze agreement between sources.
 
-        Expected format:
-        [
-            {
-                "text": "...",
-                "source": "doc1.pdf"
-            }
-        ]
-
-        Args:
-            retrieved_documents:
-                Retrieved source documents
-
-        Returns:
-            Triangulation analysis
+        `retrieved_documents` is a list of {"text": ..., "source": ...}
+        dicts. Returns the triangulation analysis.
         """
 
-        # ==================================
-        # Empty Input Handling
-        # ==================================
         if not retrieved_documents:
-
             return cls._empty_result()
 
-        # ==================================
-        # Normalize Documents
-        # ==================================
         # Chunks are grouped by the file they came from. Two chunks
         # of one document are one source, not two independent
         # sources that happen to agree.
         chunks_per_source: Dict[str, List[str]] = {}
 
         for doc in retrieved_documents:
-
             text = (
                 doc.get("text", "")
                 .lower()
@@ -102,18 +73,13 @@ class SourceTriangulator:
 
         # Agreement needs at least two different documents.
         if len(normalized_docs) < 2:
-
             return cls._single_source_result(
                 total_chunks=total_chunks
             )
 
-        # ==================================
-        # Extract Claims
-        # ==================================
         source_claims = []
 
         for doc in normalized_docs:
-
             claims = cls._extract_claims(
                 doc["text"]
             )
@@ -123,9 +89,6 @@ class SourceTriangulator:
                 "claims": claims
             })
 
-        # ==================================
-        # Compare Source Agreement
-        # ==================================
         agreement_pairs = 0
 
         conflict_pairs = 0
@@ -139,12 +102,10 @@ class SourceTriangulator:
         for i in range(
             len(source_claims)
         ):
-
             for j in range(
                 i + 1,
                 len(source_claims)
             ):
-
                 total_pairs += 1
 
                 source_a = source_claims[i]
@@ -157,7 +118,6 @@ class SourceTriangulator:
                         source_b["claims"]
                     )
                 )
-
 
                 pair_result = {
                     "source_a": (
@@ -175,30 +135,15 @@ class SourceTriangulator:
                     pair_result
                 )
 
-                # ==========================
-                # Agreement Detection
-                # ==========================
                 if similarity >= 0.60:
-
                     agreement_pairs += 1
 
-                # ==========================
-                # Conflict Detection
-                # ==========================
                 elif similarity <= 0.35:
-
                     conflict_pairs += 1
 
-                # ==========================
-                # Duplicate Detection
-                # ==========================
                 if similarity >= 0.95:
-
                     duplicate_sources += 1
 
-        # ==================================
-        # Agreement Score
-        # ==================================
         # Embedding similarity can show that two documents say
         # similar things. It cannot show that they contradict each
         # other: low similarity usually just means they are about
@@ -210,7 +155,6 @@ class SourceTriangulator:
         related_pairs = total_pairs - unrelated_pairs
 
         if related_pairs == 0:
-
             return cls._unrelated_sources_result(
                 total_chunks=total_chunks,
                 unique_sources=len(normalized_docs),
@@ -233,9 +177,6 @@ class SourceTriangulator:
             2
         )
 
-        # ==================================
-        # Trust Score
-        # ==================================
         trust_score = round(
             (
                 agreement_score * 0.6
@@ -245,87 +186,60 @@ class SourceTriangulator:
             2
         )
 
-        # ==================================
-        # Final Status
-        # ==================================
         if (
             agreement_score
             >= cls.HIGH_AGREEMENT_THRESHOLD
         ):
-
             status = "high_agreement"
 
         elif (
             agreement_score
             >= cls.MEDIUM_AGREEMENT_THRESHOLD
         ):
-
             status = "medium_agreement"
 
         else:
-
             status = "low_agreement"
 
-        # ==================================
-        # Final Result
-        # ==================================
         return {
             "status": status,
-
             "agreement_score": (
                 agreement_score
             ),
-
             "conflict_score": (
                 conflict_score
             ),
-
             "trust_score": (
                 trust_score
             ),
-
             "agreement_measurable": True,
-
             "total_chunks": total_chunks,
-
             "total_sources": unique_sources,
-
             "unique_sources": (
                 unique_sources
             ),
-
             "duplicate_sources": (
                 duplicate_sources
             ),
-
             "source_diversity_score": (
                 diversity_score
             ),
-
             "agreement_pairs": (
                 agreement_pairs
             ),
-
             "conflicting_pairs": 0,
-
             "unrelated_pairs": unrelated_pairs,
-
             "pairwise_analysis": (
                 pair_results
             )
         }
 
-    # ======================================
-    # Claim Extraction
-    # ======================================
     @classmethod
     def _extract_claims(
         cls,
         text: str
     ) -> List[str]:
-        """
-        Extract meaningful claims.
-        """
+        """Extract meaningful claims."""
 
         sentences = re.split(
             r"[.!?]",
@@ -335,37 +249,29 @@ class SourceTriangulator:
         claims = []
 
         for sentence in sentences:
-
             sentence = sentence.strip()
 
             if (
                 len(sentence)
                 >= cls.MIN_CLAIM_LENGTH
             ):
-
                 claims.append(sentence)
 
         return claims
 
-    # ======================================
-    # Similarity Calculation
-    # ======================================
     @classmethod
     def _calculate_similarity(
         cls,
         claims_a: List[str],
         claims_b: List[str]
     ) -> float:
-        """
-        Calculate semantic similarity using embeddings.
-        """
+        """Calculate semantic similarity using embeddings."""
 
         if not claims_a or not claims_b:
             return 0.0
 
         text_a = " ".join(claims_a)
         text_b = " ".join(claims_b)
-
 
         embedding_a = (
             get_embedding_model()
@@ -385,14 +291,9 @@ class SourceTriangulator:
         )[0][0]
 
         return round(float(similarity), 2)
-    # ======================================
-    # Empty Result
-    # ======================================
     @staticmethod
     def _empty_result() -> Dict[str, Any]:
-        """
-        Standard empty-source result.
-        """
+        """Standard empty-source result."""
 
         return {
             "status": "no_sources",
@@ -471,4 +372,3 @@ class SourceTriangulator:
             "unrelated_pairs": len(pair_results),
             "pairwise_analysis": pair_results
         }
-

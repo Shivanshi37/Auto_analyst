@@ -1,35 +1,10 @@
 """
-quality_scorer.py
+Scores response quality as a weighted sum of heuristics: completeness
+(from the critic), reasoning keywords, citations, grounding, structure,
+retrieval strength and safety.
 
-Response quality scorer.
-
-Purpose:
---------
-Quantifies AI response quality using:
-
-- completeness
-- reasoning quality
-- evidence grounding
-- hallucination risk
-- structural quality
-- citation quality
-- retrieval strength
-- confidence alignment
-
-Why This Matters:
------------------
-CriticAgent identifies issues.
-QualityScorer quantifies quality
-for orchestration and routing.
-
-Used For:
----------
-- self-improving RAG
-- response ranking
-- regeneration triggers
-- confidence estimation
-- observability dashboards
-- automated evaluation
+CriticAgent lists issues; this module turns them into a single score
+and a requires_regeneration flag.
 """
 
 import re
@@ -37,13 +12,8 @@ from typing import Dict, List, Any
 
 
 class QualityScorer:
-    """
-    Calculates response quality metrics.
-    """
+    """Calculates response quality metrics."""
 
-    # ======================================
-    # Configurable Weights
-    # ======================================
     WEIGHTS = {
         "completeness": 0.20,
         "reasoning": 0.20,
@@ -54,9 +24,6 @@ class QualityScorer:
         "safety": 0.05
     }
 
-    # ======================================
-    # Heuristic Keywords
-    # ======================================
     REASONING_KEYWORDS = [
         "summary",
         "detailed explanation",
@@ -90,9 +57,6 @@ class QualityScorer:
          "conclusion"
     ]
 
-    # ======================================
-    # Main Evaluation
-    # ======================================
     @classmethod
     def calculate_score(
         cls,
@@ -102,48 +66,26 @@ class QualityScorer:
         average_retrieval_score: float = 1.0
     ) -> Dict[str, Any]:
         """
-        Calculate comprehensive quality metrics.
+        Calculate the quality metrics for a response.
 
-        Args:
-            critic_result:
-                Output from CriticAgent
-
-            response:
-                Generated response
-
-            retrieved_docs_count:
-                Number of retrieved documents
-
-            average_retrieval_score:
-                Mean similarity score
-
-        Returns:
-            Structured quality metrics
+        Returns the final score, its label, the regeneration flag and
+        the per-component breakdown.
         """
 
         response_lower = response.lower()
 
-        # ==================================
-        # Completeness Score
-        # ==================================
         completeness_score = (
             cls._calculate_completeness(
                 critic_result
             )
         )
 
-        # ==================================
-        # Reasoning Score
-        # ==================================
         reasoning_score = (
             cls._calculate_reasoning(
                 response_lower
             )
         )
 
-        # ==================================
-        # Evidence Score
-        # ==================================
         evidence_score = (
             cls._calculate_evidence(
                 response,
@@ -151,27 +93,18 @@ class QualityScorer:
             )
         )
 
-        # ==================================
-        # Grounding Score
-        # ==================================
         grounding_score = (
             cls._calculate_grounding(
                 response_lower
             )
         )
 
-        # ==================================
-        # Structure Score
-        # ==================================
         structure_score = (
             cls._calculate_structure(
                 response_lower
             )
         )
 
-        # ==================================
-        # Retrieval Score
-        # ==================================
         retrieval_score = (
             cls._calculate_retrieval(
                 retrieved_docs_count,
@@ -179,18 +112,12 @@ class QualityScorer:
             )
         )
 
-        # ==================================
-        # Safety Score
-        # ==================================
         safety_score = (
             cls._calculate_safety(
                 critic_result
             )
         )
 
-        # ==================================
-        # Weighted Final Score
-        # ==================================
         final_score = round(
             (
                 completeness_score
@@ -231,37 +158,24 @@ class QualityScorer:
             2
         )
 
-        # Clamp score
         final_score = max(
             0.0,
             min(1.0, final_score)
         )
 
-        # ==================================
-        # Quality Label
-        # ==================================
         if final_score >= 0.85:
-
             status = "high_quality"
 
         elif final_score >= 0.65:
-
             status = "medium_quality"
 
         else:
-
             status = "low_quality"
 
-        # ==================================
-        # Regeneration Decision
-        # ==================================
         requires_regeneration = (
             final_score < 0.6
         )
 
-        # ==================================
-        # Final Result
-        # ==================================
         return {
             "status": status,
             "final_quality_score": (
@@ -302,16 +216,11 @@ class QualityScorer:
             }
         }
 
-    # ======================================
-    # Completeness
-    # ======================================
     @staticmethod
     def _calculate_completeness(
         critic_result: Dict[str, Any]
     ) -> float:
-        """
-        Use critic completeness score.
-        """
+        """Use critic completeness score."""
 
         return max(
             0.0,
@@ -324,17 +233,12 @@ class QualityScorer:
             )
         )
 
-    # ======================================
-    # Reasoning Quality
-    # ======================================
     @classmethod
     def _calculate_reasoning(
         cls,
         response_lower: str
     ) -> float:
-        """
-        Evaluate reasoning quality.
-        """
+        """Evaluate reasoning quality."""
 
         matches = sum(
             keyword in response_lower
@@ -349,25 +253,19 @@ class QualityScorer:
             1.0
         )
 
-    # ======================================
-    # Evidence Quality
-    # ======================================
     @classmethod
     def _calculate_evidence(
         cls,
         response: str,
         retrieved_docs_count: int
     ) -> float:
-        """
-        Evaluate evidence usage.
-        """
+        """Evaluate evidence usage."""
 
         citation_matches = 0
 
         for pattern in (
             cls.CITATION_PATTERNS
         ):
-
             citation_matches += len(
                 re.findall(
                     pattern,
@@ -394,17 +292,12 @@ class QualityScorer:
             2
         )
 
-    # ======================================
-    # Grounding Quality
-    # ======================================
     @classmethod
     def _calculate_grounding(
         cls,
         response_lower: str
     ) -> float:
-        """
-        Penalize hallucination indicators.
-        """
+        """Penalize hallucination indicators."""
 
         hallucination_hits = sum(
             phrase in response_lower
@@ -420,17 +313,12 @@ class QualityScorer:
             1.0 - penalty
         )
 
-    # ======================================
-    # Structure Quality
-    # ======================================
     @classmethod
     def _calculate_structure(
         cls,
         response_lower: str
     ) -> float:
-        """
-        Validate response structure.
-        """
+        """Validate response structure."""
 
         matches = sum(
             section in response_lower
@@ -446,17 +334,12 @@ class QualityScorer:
             )
         )
 
-    # ======================================
-    # Retrieval Quality
-    # ======================================
     @staticmethod
     def _calculate_retrieval(
         retrieved_docs_count: int,
         average_retrieval_score: float
     ) -> float:
-        """
-        Evaluate retrieval strength.
-        """
+        """Evaluate retrieval strength."""
 
         doc_score = min(
             retrieved_docs_count / 5,
@@ -480,16 +363,11 @@ class QualityScorer:
             2
         )
 
-    # ======================================
-    # Safety Quality
-    # ======================================
     @staticmethod
     def _calculate_safety(
         critic_result: Dict[str, Any]
     ) -> float:
-        """
-        Evaluate hallucination risk.
-        """
+        """Evaluate hallucination risk."""
 
         hallucination_risk = (
             critic_result.get(
@@ -502,8 +380,3 @@ class QualityScorer:
             return 0.3
 
         return 1.0
-    
-
-
-
-    

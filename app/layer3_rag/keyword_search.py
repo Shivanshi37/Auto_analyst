@@ -1,6 +1,4 @@
 """
-keyword_search.py
-
 BM25 keyword ranking, used next to vector search.
 
 Embedding search finds passages that mean the same as the question
@@ -46,7 +44,6 @@ class BM25Index:
         k1: float = 1.5,
         b: float = 0.75
     ):
-
         self.k1 = k1
         self.b = b
 
@@ -88,11 +85,9 @@ class BM25Index:
         scores = []
 
         for counts, length in zip(self.term_counts, self.lengths):
-
             score = 0.0
 
             for term in terms:
-
                 frequency = counts.get(term, 0)
 
                 if not frequency:
@@ -136,9 +131,7 @@ def reciprocal_rank_fusion(
     totals: Dict[int, float] = {}
 
     for ranking in rankings:
-
         for position, item in enumerate(ranking, start=1):
-
             totals[item] = totals.get(item, 0.0) + 1.0 / (k + position)
 
     return sorted(totals, key=lambda item: -totals[item])

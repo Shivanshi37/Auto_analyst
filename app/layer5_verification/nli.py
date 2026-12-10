@@ -1,6 +1,4 @@
 """
-nli.py
-
 Natural-language-inference (entailment) model used to check whether a
 retrieved passage supports a sentence of the answer.
 
@@ -34,7 +32,6 @@ NLI_MODEL_NAME = os.getenv(
     "MoritzLaurer/DeBERTa-v3-base-mnli-fever-docnli-ling-2c"
 )
 
-
 # Note: 8-bit dynamic quantization was tried to speed this up on CPU.
 # It dropped accuracy on eval/verifier_claims.json from 0.95 to 0.50
 # with no speed gain, so the model runs at full precision.
@@ -44,7 +41,6 @@ class NLIModel:
     """Wrapper around a sentence-transformers CrossEncoder NLI model."""
 
     def __init__(self, model_name: Optional[str] = None):
-
         model_name = model_name or NLI_MODEL_NAME
 
         from sentence_transformers import CrossEncoder
@@ -98,7 +94,6 @@ class NLIModel:
 
 @lru_cache(maxsize=4)
 def _load(model_name: str) -> NLIModel:
-
     return NLIModel(model_name)
 
 

@@ -1,6 +1,4 @@
 """
-no_answer.py
-
 Result for an honest "the documents do not cover this" reply.
 
 Such a reply makes no factual claims, so there is nothing to verify.

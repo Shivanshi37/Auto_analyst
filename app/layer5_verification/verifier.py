@@ -1,6 +1,4 @@
 """
-verifier.py
-
 Checks each sentence of an answer against the retrieved chunks.
 
 The answer is split into claims (headings and labels are skipped).
@@ -31,10 +29,7 @@ logger = logging.getLogger(__name__)
 
 
 class VerificationAgent:
-    """
-    Verifies factual consistency
-    between response and retrieved context.
-    """
+    """Verifies an answer's claims against the retrieved context."""
 
     MIN_VERIFICATION_SCORE = 0.65
 
@@ -60,9 +55,7 @@ class VerificationAgent:
 
     MIN_CLAIM_LENGTH = 15
 
-    # ======================================
     # Verification method
-    # ======================================
     # "nli"     entailment model (default)
     # "overlap" word overlap, kept as the baseline to compare against
     DEFAULT_METHOD = os.getenv("VERIFIER", "nli").lower()
@@ -103,9 +96,6 @@ class VerificationAgent:
         "MoritzLaurer/DeBERTa-v3-small-mnli-fever-docnli-ling-2c"
     )
 
-    # ======================================
-    # Main Verification
-    # ======================================
     @classmethod
     def verify(
         cls,
@@ -115,50 +105,31 @@ class VerificationAgent:
         method: Optional[str] = None
     ) -> Dict[str, Any]:
         """
-        Verify generated response.
+        Verify a generated response against the retrieved context.
 
         `context_chunks` are the retrieved passages as separate
         strings; the NLI method needs them individually. `method`
         overrides the default ("nli" or "overlap").
 
-        Args:
-            response:
-                Generated LLM response
-
-            retrieved_context:
-                Retrieved RAG context
-
-        Returns:
-            Verification metrics
+        Returns a dict of verification metrics.
         """
 
-        # ==================================
-        # Input Validation
-        # ==================================
         if not response.strip():
-
             return cls._failed_result(
                 "Empty response."
             )
 
         if not retrieved_context.strip():
-
             return cls._failed_result(
                 "Empty retrieved context."
             )
 
-        # ==================================
-        # Normalize Text
-        # ==================================
         response_lower = response.lower()
 
         context_lower = (
             retrieved_context.lower()
         )
 
-        # ==================================
-        # Extract Claims
-        # ==================================
         claims = cls._extract_claims(
             response
         )
@@ -169,22 +140,17 @@ class VerificationAgent:
 
         partially_verified_claims = []
 
-        # ==================================
-        # Verify Claims
-        # ==================================
         method = (method or cls.DEFAULT_METHOD)
 
         contradicted_claims = []
 
         if method == "nli" and context_chunks:
-
             statuses, contradicted_claims = cls._verify_claims_nli(
                 claims=claims,
                 chunks=context_chunks
             )
 
         else:
-
             method = "overlap"
 
             statuses = [
@@ -196,11 +162,9 @@ class VerificationAgent:
             ]
 
         for claim, verification_result in zip(claims, statuses):
-
             if verification_result == (
                 "verified"
             ):
-
                 verified_claims.append(
                     claim
                 )
@@ -208,28 +172,21 @@ class VerificationAgent:
             elif verification_result == (
                 "partial"
             ):
-
                 partially_verified_claims.append(
                     claim
                 )
 
             else:
-
                 unverified_claims.append(
                     claim
                 )
 
-        # ==================================
-        # Verification Score
-        # ==================================
         total_claims = len(claims)
 
         if total_claims == 0:
-
             verification_score = 0.0
 
         else:
-
             verification_score = (
                 (
                     len(verified_claims)
@@ -249,9 +206,6 @@ class VerificationAgent:
             2
         )
 
-        # ==================================
-        # Hallucination Risk
-        # ==================================
         hallucination_risk = (
             cls._calculate_hallucination_risk(
                 response_lower=response_lower,
@@ -264,9 +218,6 @@ class VerificationAgent:
             )
         )
 
-        # ==================================
-        # Speculative Language Detection
-        # ==================================
         speculative_phrases = [
             word
             for word in (
@@ -275,76 +226,54 @@ class VerificationAgent:
             if word in response_lower
         ]
 
-        # ==================================
-        # Source Reference Validation
-        # ==================================
         source_reference_score = (
             cls._validate_sources(
                 response_lower
             )
         )
 
-        # ==================================
-        # Final Pass/Fail
-        # ==================================
         verification_passed = (
             verification_score
             >= cls.MIN_VERIFICATION_SCORE
         )
 
-        # ==================================
-        # Confidence Level
-        # ==================================
         confidence = (
             cls._determine_confidence(
                 verification_score
             )
         )
 
-        # ==================================
-        # Final Result
-        # ==================================
         return {
             "status": (
                 "verified"
                 if verification_passed
                 else "verification_failed"
             ),
-
             "verification_passed": (
                 verification_passed
             ),
-
             "verification_score": (
                 verification_score
             ),
-
             "confidence": confidence,
-
             "hallucination_risk": (
                 hallucination_risk
             ),
-
             "source_reference_score": (
                 source_reference_score
             ),
-
             "verified_claims": (
                 verified_claims
             ),
-
             "partially_verified_claims": (
                 partially_verified_claims
             ),
-
             "unverified_claims": (
                 unverified_claims
             ),
-
             "speculative_language_detected": (
                 speculative_phrases
             ),
-
             "contradicted_claims": (
                 contradicted_claims
             ),
@@ -352,22 +281,16 @@ class VerificationAgent:
             "total_claims": total_claims
         }
 
-    # ======================================
-    # Claim Extraction
-    # ======================================
     @classmethod
     def _extract_claims(
         cls,
         response: str
     ) -> List[str]:
-        """
-        Extract meaningful claims.
-        """
+        """Extract meaningful claims."""
 
         claims = []
 
         for line in response.splitlines():
-
             line = line.strip()
 
             # Headings ("## Summary") and labels ("Key points:")
@@ -388,7 +311,6 @@ class VerificationAgent:
                 r"(?<=[.!?])\s+(?=[A-Z0-9\"'(])",
                 line
             ):
-
                 sentence = sentence.strip()
 
                 if len(sentence) >= cls.MIN_CLAIM_LENGTH:
@@ -396,9 +318,6 @@ class VerificationAgent:
 
         return claims
 
-    # ======================================
-    # Claim Verification
-    # ======================================
     @classmethod
     def _verify_claims_nli(
         cls,
@@ -430,7 +349,6 @@ class VerificationAgent:
         contradicted = []
 
         for index, claim in enumerate(claims):
-
             if (
                 best_entailment[index]
                 >= cls.NLI_VERIFIED_THRESHOLD
@@ -479,20 +397,17 @@ class VerificationAgent:
         # Each stage is (premise kind, premises per claim, model).
         # A stage only looks at claims no earlier stage confirmed.
         if premise == "hybrid":
-
             # The cheap checks come first: a short window, then
             # whole chunks, which see evidence spread over more
             # sentences than a window holds.
             stages = [("window", 1), ("passage", None)]
 
         else:
-
             stages = [(premise, None)]
 
         fast_model = cls.NLI_FAST_MODEL if model_name is None else ""
 
         if fast_model:
-
             # The small model is about 2.4 times faster and, on
             # eval/verifier_claims.json, accepted no unsupported
             # claim. It rejects a few true ones, so whatever it does
@@ -502,13 +417,11 @@ class VerificationAgent:
             ] + [(stages[-1][0], None, model_name)]
 
         else:
-
             plan = [
                 (kind, limit, model_name) for kind, limit in stages
             ]
 
         for kind, limit, stage_model in plan:
-
             pending = [
                 index
                 for index in range(len(claims))
@@ -543,7 +456,6 @@ class VerificationAgent:
         """Turn chunks into premises of the given kind."""
 
         if kind == "sentence":
-
             premises = []
 
             for chunk in chunks:
@@ -552,7 +464,6 @@ class VerificationAgent:
             return premises
 
         if kind == "window":
-
             # Overlapping runs of neighbouring sentences: some
             # context for the model, far fewer tokens than a chunk.
             premises = []
@@ -560,7 +471,6 @@ class VerificationAgent:
             size = cls.NLI_WINDOW_SENTENCES
 
             for chunk in chunks:
-
                 sentences = cls._split_sentences(chunk)
 
                 for start in range(
@@ -625,9 +535,7 @@ class VerificationAgent:
         model = get_nli_model(model_name)
 
         def score_round(pairs, owners):
-
             for owner, score in zip(owners, model.score(pairs)):
-
                 best_entailment[owner] = max(
                     best_entailment[owner],
                     score.get("entailment", 0.0)
@@ -655,7 +563,6 @@ class VerificationAgent:
         owners = []
 
         for index in pending:
-
             if best_entailment[index] >= cls.NLI_VERIFIED_THRESHOLD:
                 continue
 
@@ -686,19 +593,15 @@ class VerificationAgent:
         context: str
     ) -> str:
         """
-        Verify individual claim.
+        Word-overlap check of one claim (the "overlap" baseline).
 
-        Returns:
-            verified
-            partial
-            unverified
+        Returns "verified", "partial" or "unverified".
         """
 
         claim_lower = claim.lower()
 
         # Exact substring match
         if claim_lower in context:
-
             return "verified"
 
         # Partial keyword overlap
@@ -722,18 +625,13 @@ class VerificationAgent:
         )
 
         if overlap_ratio >= 0.7:
-
             return "verified"
 
         elif overlap_ratio >= 0.4:
-
             return "partial"
 
         return "unverified"
 
-    # ======================================
-    # Hallucination Risk
-    # ======================================
     @classmethod
     def _calculate_hallucination_risk(
         cls,
@@ -741,9 +639,7 @@ class VerificationAgent:
         verification_score: float,
         unverified_claims: List[str]
     ) -> str:
-        """
-        Determine hallucination risk.
-        """
+        """Determine hallucination risk."""
 
         hallucination_hits = sum(
             phrase in response_lower
@@ -757,28 +653,21 @@ class VerificationAgent:
             or len(unverified_claims) >= 3
             or hallucination_hits >= 2
         ):
-
             return "high"
 
         elif (
             verification_score < 0.7
             or hallucination_hits >= 1
         ):
-
             return "medium"
 
         return "low"
 
-    # ======================================
-    # Source Validation
-    # ======================================
     @staticmethod
     def _validate_sources(
         response_lower: str
     ) -> float:
-        """
-        Validate source references.
-        """
+        """Validate source references."""
 
         source_patterns = [
             "source:",
@@ -798,38 +687,25 @@ class VerificationAgent:
             2
         )
 
-    # ======================================
-    # Confidence
-    # ======================================
     @staticmethod
     def _determine_confidence(
         verification_score: float
     ) -> str:
-        """
-        Convert numeric score
-        into confidence label.
-        """
+        """Convert a numeric score into a confidence label."""
 
         if verification_score >= 0.85:
-
             return "high"
 
         elif verification_score >= 0.65:
-
             return "medium"
 
         return "low"
 
-    # ======================================
-    # Failure Result
-    # ======================================
     @staticmethod
     def _failed_result(
         reason: str
     ) -> Dict[str, Any]:
-        """
-        Standard failed result.
-        """
+        """Standard failed result."""
 
         return {
             "status": "verification_failed",

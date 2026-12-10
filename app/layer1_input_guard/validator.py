@@ -1,6 +1,4 @@
 """
-validator.py
-
 Validates the request before the pipeline runs.
 
 - The question must be a string within the length limits; surrounding
@@ -17,54 +15,14 @@ from fastapi import HTTPException
 
 
 class InputValidator:
-    """
-    Centralized input validation system.
+    """Validation of the query text and the verification mode."""
 
-    Why use a class?
-    ----------------
-    Groups validation logic together.
-
-    Benefits:
-    - reusable
-    - maintainable
-    - scalable
-    - easier testing
-
-    Future Expansion:
-    -----------------
-    Later this class may validate:
-    - user IDs
-    - uploaded files
-    - URLs
-    - document metadata
-    - search filters
-    - AI agent parameters
-    """
-
-    # =====================================
-    # Query Validation Limits
-    # =====================================
-    #
-    # Prevent:
-    # - empty prompts
-    # - spam
-    # - huge LLM payloads
-    # - memory abuse
-    #
+    # Bounds on the question length; the upper bound caps the prompt
+    # size sent to the LLM.
     MIN_QUERY_LENGTH = 3
 
     MAX_QUERY_LENGTH = 1000
 
-    # =====================================
-    # Allowed Verification Modes
-    # =====================================
-    #
-    # hard:
-    #     strict verification
-    #
-    # soft:
-    #     faster lightweight verification
-    #
     ALLOWED_MODES = [
         "strict",
         "hard",
@@ -76,34 +34,12 @@ class InputValidator:
     @classmethod
     def validate_query(cls, query: str) -> str:
         """
-        Validate and sanitize user query.
+        Return the query with whitespace trimmed and collapsed.
 
-        Steps:
-        ------
-        1. Check query exists
-        2. Remove extra whitespace
-        3. Normalize spaces
-        4. Validate length
-        5. Return cleaned query
-
-        Args:
-            query:
-                Raw user input
-
-        Returns:
-            Cleaned query string
+        Raises HTTP 400 if it is empty or outside the length limits.
         """
 
-        # =====================================
-        # Check Missing Query
-        # =====================================
-        #
-        # Example invalid input:
-        # None
-        # ""
-        #
         if not query:
-
             raise HTTPException(
                 status_code=400,
                 detail={
@@ -112,45 +48,15 @@ class InputValidator:
                 }
             )
 
-        # =====================================
-        # Remove Leading/Trailing Spaces
-        # =====================================
-        #
-        # Example:
-        # "   hello world   "
-        #
-        # becomes:
-        # "hello world"
-        #
         cleaned_query = query.strip()
 
-        # =====================================
-        # Normalize Multiple Spaces
-        # =====================================
-        #
-        # Example:
-        # "hello     world"
-        #
-        # becomes:
-        # "hello world"
-        #
         cleaned_query = re.sub(
             r"\s+",
             " ",
             cleaned_query
         )
 
-        # =====================================
-        # Minimum Length Validation
-        # =====================================
-        #
-        # Prevent meaningless tiny prompts.
-        #
-        # Example invalid:
-        # "a"
-        #
         if len(cleaned_query) < cls.MIN_QUERY_LENGTH:
-
             raise HTTPException(
                 status_code=400,
                 detail={
@@ -162,17 +68,7 @@ class InputValidator:
                 }
             )
 
-        # =====================================
-        # Maximum Length Validation
-        # =====================================
-        #
-        # Prevent:
-        # - prompt flooding
-        # - DOS attempts
-        # - extremely expensive AI requests
-        #
         if len(cleaned_query) > cls.MAX_QUERY_LENGTH:
-
             raise HTTPException(
                 status_code=400,
                 detail={
@@ -184,9 +80,6 @@ class InputValidator:
                 }
             )
 
-        # =====================================
-        # Return Sanitized Query
-        # =====================================
         return cleaned_query
 
     @classmethod
@@ -195,48 +88,17 @@ class InputValidator:
         mode: str
     ) -> str:
         """
-        Validate verification mode.
+        Return the mode lower-cased; a missing mode defaults to "hard".
 
-        Steps:
-        ------
-        1. Normalize text
-        2. Convert to lowercase
-        3. Validate allowed values
-
-        Args:
-            mode:
-                User-selected verification mode
-
-        Returns:
-            Normalized valid mode
+        Raises HTTP 400 for a mode that is not in ALLOWED_MODES.
         """
 
-        # =====================================
-        # Check Missing Mode
-        # =====================================
-        #
-        # Fallback to default mode.
-        #
         if not mode:
             return "hard"
 
-        # =====================================
-        # Normalize Input
-        # =====================================
-        #
-        # Example:
-        # " HARD "
-        #
-        # becomes:
-        # "hard"
-        #
         mode = mode.lower().strip()
 
-        # =====================================
-        # Validate Allowed Modes
-        # =====================================
         if mode not in cls.ALLOWED_MODES:
-
             raise HTTPException(
                 status_code=400,
                 detail={
@@ -248,7 +110,4 @@ class InputValidator:
                 }
             )
 
-        # =====================================
-        # Return Valid Mode
-        # =====================================
         return mode

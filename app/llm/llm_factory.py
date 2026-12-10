@@ -1,21 +1,9 @@
 """
-llm_factory.py
+LLM clients behind one interface.
 
-LLM factory.
-
-Features:
----------
-- Unified provider interface
-- Retry handling
-- Timeout handling
-- Structured chat messages
-- Centralized configuration
-- Temperature control
-- Max token control
-- Response validation
-- Fallback-ready architecture
-- Logging support
-- Deterministic generation
+LLMFactory returns a client for the chosen provider (OpenAI, Groq,
+Together AI), wrapped so that failed calls are retried with
+exponential backoff. Provider failures surface as LLMError.
 """
 
 import logging
@@ -31,18 +19,11 @@ from dotenv import load_dotenv
 from openai import OpenAI
 from groq import Groq
 
-
-# ==========================================
-# Load Environment Variables
-# ==========================================
 load_dotenv()
 
 logger = logging.getLogger(__name__)
 
 
-# ==========================================
-# Base Interface
-# ==========================================
 class LLMError(RuntimeError):
     """
     Raised when the LLM provider could not produce a response.
@@ -58,9 +39,7 @@ NON_RETRYABLE_STATUS = {400, 401, 403, 404}
 
 
 class BaseLLMClient(ABC):
-    """
-    Abstract base LLM interface.
-    """
+    """Abstract base LLM interface."""
 
     @abstractmethod
     def generate(
@@ -72,13 +51,8 @@ class BaseLLMClient(ABC):
         pass
 
 
-# ==========================================
-# OpenAI Client
-# ==========================================
 class OpenAIClient(BaseLLMClient):
-
     def __init__(self):
-
         self.client = OpenAI(
             api_key=os.getenv(
                 "OPENAI_API_KEY"
@@ -96,7 +70,6 @@ class OpenAIClient(BaseLLMClient):
         temperature: float = 0.1,
         max_tokens: int = 1024
     ) -> str:
-
         response = (
             self.client.chat.completions.create(
                 model=self.model,
@@ -115,13 +88,8 @@ class OpenAIClient(BaseLLMClient):
         )
 
 
-# ==========================================
-# Groq Client
-# ==========================================
 class GroqClient(BaseLLMClient):
-
     def __init__(self):
-
         self.client = Groq(
             api_key=os.getenv(
                 "GROQ_API_KEY"
@@ -139,7 +107,6 @@ class GroqClient(BaseLLMClient):
         temperature: float = 0.1,
         max_tokens: int = 1024
     ) -> str:
-
         response = (
             self.client.chat.completions.create(
                 model=self.model,
@@ -158,13 +125,8 @@ class GroqClient(BaseLLMClient):
         )
 
 
-# ==========================================
-# Together AI Client
-# ==========================================
 class TogetherClient(BaseLLMClient):
-
     def __init__(self):
-
         self.api_key = os.getenv(
             "TOGETHER_API_KEY"
         )
@@ -184,7 +146,6 @@ class TogetherClient(BaseLLMClient):
         temperature: float = 0.1,
         max_tokens: int = 1024
     ) -> str:
-
         headers = {
             "Authorization": (
                 f"Bearer {self.api_key}"
@@ -217,13 +178,8 @@ class TogetherClient(BaseLLMClient):
         )
 
 
-# ==========================================
-# Retry Wrapper
-# ==========================================
 class RetryLLMWrapper(BaseLLMClient):
-    """
-    Adds retry capability.
-    """
+    """Adds retry capability."""
 
     def __init__(
         self,
@@ -231,7 +187,6 @@ class RetryLLMWrapper(BaseLLMClient):
         max_retries: int = 3,
         backoff_seconds: float = 1.0
     ):
-
         self.client = client
         self.max_retries = max_retries
         self.backoff_seconds = backoff_seconds
@@ -242,15 +197,12 @@ class RetryLLMWrapper(BaseLLMClient):
         temperature: float = 0.1,
         max_tokens: int = 1024
     ) -> str:
-
         last_error = None
 
         for attempt in range(
             self.max_retries
         ):
-
             try:
-
                 return self.client.generate(
                     messages=messages,
                     temperature=temperature,
@@ -258,7 +210,6 @@ class RetryLLMWrapper(BaseLLMClient):
                 )
 
             except Exception as e:
-
                 last_error = e
 
                 logger.warning(
@@ -290,13 +241,8 @@ class RetryLLMWrapper(BaseLLMClient):
         ) from last_error
 
 
-# ==========================================
-# Factory
-# ==========================================
 class LLMFactory:
-    """
-    Factory for creating LLM clients.
-    """
+    """Factory for creating LLM clients."""
 
     PROVIDERS = {
         "openai": OpenAIClient,
@@ -308,16 +254,13 @@ class LLMFactory:
     def get_client(
         provider: str
     ) -> BaseLLMClient:
-        """
-        Return configured LLM client.
-        """
+        """Return configured LLM client."""
 
         provider = provider.lower()
 
         if provider not in (
             LLMFactory.PROVIDERS
         ):
-
             raise ValueError(
                 f"Unsupported provider: "
                 f"{provider}"
@@ -331,7 +274,6 @@ class LLMFactory:
 
         client = client_class()
 
-        # Add retry wrapper
         client = RetryLLMWrapper(
             client=client,
             max_retries=3

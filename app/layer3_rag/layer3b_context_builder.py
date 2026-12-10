@@ -1,6 +1,4 @@
 """
-layer3b_context_builder.py
-
 Builds the context string the generator receives.
 
 Takes the retrieved chunks, drops duplicates, and joins them up to a
@@ -11,14 +9,7 @@ from typing import List, Dict
 
 
 class ContextBuilder:
-    """
-    Handles context preparation for LLMs.
-
-    Goal:
-    -----
-    Transform retrieval results into
-    clean and efficient prompt context.
-    """
+    """Turns retrieval results into the context string for the LLM."""
 
     @staticmethod
     def build_context(
@@ -26,53 +17,23 @@ class ContextBuilder:
         max_context_chars: int = 4000
     ) -> str:
         """
-        Build optimized LLM context.
+        Build the LLM context from retrieval results.
 
-        Flow:
-        -----
-        1. Extract documents
-        2. Remove duplicates
-        3. Preserve ranking order
-        4. Apply size limits
-        5. Format clean context
-
-        Args:
-            retrieved_results:
-                Structured retrieval results
-
-            max_context_chars:
-                Maximum context size
-
-        Returns:
-            Formatted context string
+        Duplicates are removed, ranking order is kept, and chunks are
+        added until `max_context_chars` is reached.
         """
 
-        # =====================================
-        # Empty Retrieval Handling
-        # =====================================
         if not retrieved_results:
-
             return (
                 "No relevant context found."
             )
 
-        # =====================================
-        # Ordered Deduplication
-        # =====================================
-        #
-        # We preserve retrieval ranking order.
-        #
-        # Why?
-        # ----
-        # Higher-ranked documents are usually
-        # more relevant.
-        #
+        # Deduplicate in ranking order, so the best chunks come first.
         seen_documents = set()
 
         unique_documents = []
 
         for result in retrieved_results:
-
             document = result.get(
                 "document",
                 ""
@@ -82,25 +43,18 @@ class ContextBuilder:
                 document
                 and document not in seen_documents
             ):
-
                 seen_documents.add(document)
 
                 unique_documents.append({
-
                     "document": document,
-
                     "metadata": result.get(
                         "metadata"
                     ),
-
                     "score": result.get(
                         "score"
                     )
                 })
 
-        # =====================================
-        # Build Structured Context
-        # =====================================
         context_parts = []
 
         current_size = 0
@@ -109,18 +63,13 @@ class ContextBuilder:
             unique_documents,
             start=1
         ):
-
             document = item["document"]
 
             metadata = item["metadata"]
 
-            # =================================
-            # Optional Metadata Formatting
-            # =================================
             metadata_text = ""
 
             if metadata:
-
                 source = metadata.get(
                     "source",
                     "unknown"
@@ -130,30 +79,17 @@ class ContextBuilder:
                     f"[Source: {source}]\n"
                 )
 
-            # =================================
-            # Structured Context Block
-            # =================================
             formatted_block = (
-
                 f"Document {index}:\n"
-
                 f"{metadata_text}"
-
                 f"{document}"
             )
 
-            # =================================
-            # Context Size Limiting
-            # =================================
-            #
-            # Prevent excessive prompt size.
-            #
             if (
                 current_size
                 + len(formatted_block)
                 > max_context_chars
             ):
-
                 break
 
             context_parts.append(
@@ -164,9 +100,6 @@ class ContextBuilder:
                 formatted_block
             )
 
-        # =====================================
-        # Final Context Assembly
-        # =====================================
         final_context = "\n\n".join(
             context_parts
         )

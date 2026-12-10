@@ -1,6 +1,4 @@
 """
-layer3a_retriever.py
-
 Finds the chunks a question should be answered from.
 
 Two strategies, chosen by the planner:
@@ -34,23 +32,11 @@ from app.layer3_rag.vector_store import (
     ChromaVectorStore
 )
 
-
-# =====================================
-# Logger
-# =====================================
 logger = logging.getLogger(__name__)
 
 
 class Retriever:
-    """
-    Semantic retrieval system.
-
-    Responsibilities:
-    -----------------
-    - generate query embeddings
-    - perform vector search
-    - retrieve relevant context
-    """
+    """Hybrid (vector + keyword) retrieval over the indexed chunks."""
 
     def __init__(
         self,
@@ -58,32 +44,18 @@ class Retriever:
         vector_store=None
     ):
         """
-        Initialize retriever dependencies.
+        Set up the retriever.
 
-        Dependency Injection Benefits:
-        ------------------------------
-        Allows:
-        - shared embedding models
-        - easier testing
-        - modular architecture
-        - configurable retrieval systems
+        The embedding model and vector store can be passed in, so one
+        model is shared between components and tests can replace both.
         """
 
-        # =====================================
-        # Embedding Model
-        # =====================================
-        #
-        # Use shared model if provided.
-        #
         self.embedding_model = (
             embedding_model
             if embedding_model
             else get_embedding_model()
         )
 
-        # =====================================
-        # Vector Store
-        # =====================================
         self.vector_store = (
             vector_store
             if vector_store
@@ -126,7 +98,6 @@ class Retriever:
         """
 
         if not query or not query.strip():
-
             raise ValueError(
                 "Query cannot be empty"
             )
@@ -146,7 +117,6 @@ class Retriever:
             return []
 
         if vector_hits[0]["score"] < self.MIN_RELEVANCE:
-
             logger.info(
                 "No relevant chunk | best similarity=%s",
                 vector_hits[0]["score"]
@@ -181,16 +151,13 @@ class Retriever:
         ]
 
         if unscored:
-
             scores = self.vector_store.similarities(
                 query_embedding,
                 unscored
             )
 
             for result in results:
-
                 if result.get("score") is None:
-
                     result["score"] = scores.get(result["id"])
 
         logger.info(
@@ -216,7 +183,6 @@ class Retriever:
         signature = hash(tuple(sorted(ids)))
 
         if signature != self._keyword_signature:
-
             self._keyword_chunks = [
                 chunk
                 for chunk in self.vector_store.all_chunks()
@@ -236,10 +202,6 @@ class Retriever:
                 self.CANDIDATES
             )
         ]
-
-    # =====================================
-    # Document Overview Retrieval
-    # =====================================
 
     # Below this similarity the question does not point at any
     # particular document ("summarise this paper"), so the most
@@ -315,11 +277,9 @@ class Retriever:
         )
 
         if best_score >= self.MIN_TOPIC_SIMILARITY:
-
             totals: Dict[str, float] = {}
 
             for hit in hits:
-
                 source = (
                     (hit.get("metadata") or {})
                     .get("source", "unknown")
@@ -374,16 +334,13 @@ class Retriever:
         remaining = max_chunks - len(picked)
 
         if remaining > 0:
-
             # Evenly spaced positions strictly inside the body.
             span = len(chunks) - 1 - opening
 
             for step in range(1, remaining + 1):
-
                 picked.add(
                     opening
                     + round(step * span / (remaining + 1))
                 )
 
         return [chunks[index] for index in sorted(picked)]
-

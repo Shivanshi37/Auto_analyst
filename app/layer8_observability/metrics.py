@@ -1,6 +1,4 @@
 """
-metrics.py
-
 Per-request timing and run metrics.
 
 Times the whole request and each pipeline step. A step that runs more
@@ -15,14 +13,10 @@ from typing import Dict, Any
 
 
 class MetricsCollector:
-    """
-    Metrics engine.
-    """
+    """Collects timings and events for one request."""
 
     def __init__(self):
-        """
-        Initialize metrics state.
-        """
+        """Initialize metrics state."""
 
         self.start_time = None
 
@@ -32,26 +26,16 @@ class MetricsCollector:
 
         self.pipeline_events = []
 
-    # ======================================
-    # Pipeline Timer
-    # ======================================
     def start_timer(self):
-        """
-        Start pipeline timer.
-        """
+        """Start pipeline timer."""
 
         self.start_time = time.time()
 
     def stop_timer(self):
-        """
-        Stop pipeline timer.
-        """
+        """Stop pipeline timer."""
 
         self.end_time = time.time()
 
-    # ======================================
-    # Step Timing
-    # ======================================
     def start_step(
         self,
         step_name: str
@@ -76,14 +60,11 @@ class MetricsCollector:
         self,
         step_name: str
     ):
-        """
-        Stop timing a pipeline step.
-        """
+        """Stop timing a pipeline step."""
 
         entry = self.step_timings.get(step_name)
 
         if entry is None or "start" not in entry:
-
             return
 
         entry["end"] = time.time()
@@ -96,44 +77,31 @@ class MetricsCollector:
             3
         )
 
-    # ======================================
-    # Event Tracking
-    # ======================================
     def add_event(
         self,
         event_name: str,
         metadata: Dict[str, Any] = None
     ):
-        """
-        Record pipeline event.
-        """
+        """Record pipeline event."""
 
         self.pipeline_events.append({
             "event": event_name,
-
             "timestamp":
                 datetime.now()
                 .isoformat(),
-
             "metadata":
                 metadata or {}
         })
 
-    # ======================================
-    # Execution Time
-    # ======================================
     def get_execution_time(
         self
     ) -> float:
-        """
-        Calculate total pipeline time.
-        """
+        """Calculate total pipeline time."""
 
         if (
             self.start_time is None
             or self.end_time is None
         ):
-
             return 0.0
 
         execution_time = (
@@ -146,20 +114,14 @@ class MetricsCollector:
             3
         )
 
-    # ======================================
-    # Throughput
-    # ======================================
     @staticmethod
     def calculate_throughput(
         token_count: int,
         execution_time: float
     ) -> float:
-        """
-        Estimate tokens/sec.
-        """
+        """Estimate tokens/sec."""
 
         if execution_time <= 0:
-
             return 0.0
 
         return round(
@@ -168,18 +130,13 @@ class MetricsCollector:
             2
         )
 
-    # ======================================
-    # Reliability Score
-    # ======================================
     @staticmethod
     def calculate_reliability(
         retry_count: int,
         hallucination_risk: str,
         verification_score: float
     ) -> float:
-        """
-        Calculate pipeline reliability.
-        """
+        """Calculate pipeline reliability."""
 
         retry_penalty = min(
             retry_count * 0.1,
@@ -211,17 +168,12 @@ class MetricsCollector:
             2
         )
 
-    # ======================================
-    # Resource Utilization
-    # ======================================
     @staticmethod
     def estimate_resource_usage(
         execution_time: float,
         retry_count: int
     ) -> str:
-        """
-        Estimate resource usage level.
-        """
+        """Estimate resource usage level."""
 
         score = (
             execution_time
@@ -230,18 +182,13 @@ class MetricsCollector:
         )
 
         if score < 5:
-
             return "low"
 
         elif score < 15:
-
             return "medium"
 
         return "high"
 
-    # ======================================
-    # Final Metrics
-    # ======================================
     def generate_metrics(
         self,
         retry_count: int,
@@ -252,41 +199,16 @@ class MetricsCollector:
         token_count: int = 0
     ) -> Dict[str, Any]:
         """
-        Generate run metrics.
+        Generate the run metrics payload.
 
-        Args:
-            retry_count:
-                Total retries
-
-            final_status:
-                success | failed
-
-            verification_score:
-                Verification confidence
-
-            confidence_score:
-                Final trust score
-
-            hallucination_risk:
-                low | medium | high
-
-            token_count:
-                Estimated tokens processed
-
-        Returns:
-            Structured metrics payload
+        `final_status` is "success" or "failed"; `hallucination_risk`
+        is "low", "medium" or "high"; `token_count` is an estimate.
         """
 
-        # ==================================
-        # Execution Time
-        # ==================================
         execution_time = (
             self.get_execution_time()
         )
 
-        # ==================================
-        # Throughput
-        # ==================================
         throughput = (
             self.calculate_throughput(
                 token_count,
@@ -294,9 +216,6 @@ class MetricsCollector:
             )
         )
 
-        # ==================================
-        # Reliability
-        # ==================================
         reliability_score = (
             self.calculate_reliability(
                 retry_count=retry_count,
@@ -309,9 +228,6 @@ class MetricsCollector:
             )
         )
 
-        # ==================================
-        # Resource Usage
-        # ==================================
         resource_usage = (
             self.estimate_resource_usage(
                 execution_time=(
@@ -321,80 +237,55 @@ class MetricsCollector:
             )
         )
 
-        # ==================================
-        # Success State
-        # ==================================
         success = (
             final_status == "success"
         )
 
-        # ==================================
-        # Health Classification
-        # ==================================
         if (
             success
             and confidence_score >= 0.8
             and hallucination_risk == "low"
         ):
-
             pipeline_health = "healthy"
 
         elif success:
-
             pipeline_health = (
                 "warning"
             )
 
         else:
-
             pipeline_health = (
                 "critical"
             )
 
-        # ==================================
-        # Final Metrics Payload
-        # ==================================
         return {
             "timestamp":
                 datetime.now()
                 .isoformat(),
-
             "pipeline_health":
                 pipeline_health,
-
             "execution_time_seconds":
                 execution_time,
-
             "retry_count":
                 retry_count,
-
             "pipeline_success":
                 success,
-
             "final_status":
                 final_status,
-
             "verification_score":
                 verification_score,
-
             "confidence_score":
                 confidence_score,
-
             "hallucination_risk":
                 hallucination_risk,
-
             "reliability_score":
                 reliability_score,
-
             "throughput_tokens_per_second":
                 throughput,
-
             "resource_usage":
                 resource_usage,
-
             "step_timings":
                 self.step_timings,
-
             "pipeline_events":
                 self.pipeline_events
         }

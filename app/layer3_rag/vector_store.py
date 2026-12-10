@@ -1,50 +1,7 @@
 """
-vector_store.py
-
-Purpose:
---------
-Provides abstraction layer for vector
-database operations.
-
-Why This Layer Exists:
-----------------------
-Higher-level systems should NOT directly
-interact with ChromaDB APIs.
-
-This module centralizes:
-- vector insertion
-- similarity search
-- retrieval formatting
-- metadata handling
-
-Benefits:
----------
-- cleaner architecture
-- easier DB migration
-- reusable retrieval interface
-- database abstraction
-
-Architecture Role:
-------------------
-Embeddings
-    ↓
-Vector Store
-    ↓
-Retriever
-    ↓
-LLM Context Builder
-
-Current Database:
------------------
-ChromaDB
-
-Future Upgrade Options:
------------------------
-Later may migrate to:
-- Pinecone
-- Qdrant
-- Weaviate
-- Milvus
+Wrapper around the ChromaDB collection: insertion, similarity search
+and result formatting. Other modules use this class and do not call
+the ChromaDB API directly.
 """
 
 import logging
@@ -57,49 +14,25 @@ from app.layer3_rag.chroma_client import (
     ChromaClientManager
 )
 
-
-# =====================================
-# Logger
-# =====================================
 logger = logging.getLogger(__name__)
 
 
 class ChromaVectorStore:
-    """
-    Handles vector database operations.
-
-    Responsibilities:
-    -----------------
-    - store embeddings
-    - perform semantic search
-    - manage retrieval formatting
-    """
+    """Stores embeddings and runs similarity search on one collection."""
 
     def __init__(
         self,
         collection_name: str = "auto_analyst"
     ):
-        """
-        Initialize vector store connection.
-
-        Args:
-            collection_name:
-                Target vector collection
-        """
+        """Connect to the given collection."""
 
         logger.info(
             f"Initializing vector store: "
             f"{collection_name}"
         )
 
-        # =====================================
-        # Initialize Chroma Client
-        # =====================================
         client_manager = ChromaClientManager()
 
-        # =====================================
-        # Load/Create Collection
-        # =====================================
         self.collection = (
             client_manager.get_collection(
                 collection_name
@@ -114,39 +47,17 @@ class ChromaVectorStore:
         metadatas: Optional[List[Dict]] = None
     ):
         """
-        Store documents and embeddings.
+        Store documents with their embeddings.
 
-        Args:
-            documents:
-                Original text chunks
-
-            embeddings:
-                Vector embeddings
-
-            ids:
-                Unique document IDs
-
-            metadatas:
-                Optional metadata records
-
-        Metadata Examples:
-        ------------------
-        {
-            "source": "pdf",
-            "page": 4,
-            "author": "user"
-        }
+        `ids` must be unique per chunk. `metadatas` is optional, one
+        dict per document, e.g. {"source": "report.pdf", "page": 4}.
         """
 
-        # =====================================
-        # Input Validation
-        # =====================================
         if not (
             len(documents)
             == len(embeddings)
             == len(ids)
         ):
-
             raise ValueError(
                 "documents, embeddings, and ids "
                 "must have same length"
@@ -158,18 +69,10 @@ class ChromaVectorStore:
         )
 
         try:
-
-            # =================================
-            # Insert Documents
-            # =================================
             self.collection.add(
-
                 documents=documents,
-
                 embeddings=embeddings,
-
                 ids=ids,
-
                 metadatas=metadatas
             )
 
@@ -178,7 +81,6 @@ class ChromaVectorStore:
             )
 
         except Exception as error:
-
             logger.error(
                 f"Failed to add documents: "
                 f"{error}"
@@ -191,19 +93,7 @@ class ChromaVectorStore:
         query_embedding: List[float],
         top_k: int = 3
     ) -> List[Dict]:
-        """
-        Perform semantic similarity search.
-
-        Args:
-            query_embedding:
-                Query vector embedding
-
-            top_k:
-                Number of results to retrieve
-
-        Returns:
-            Structured retrieval results
-        """
+        """Return the `top_k` chunks most similar to the query embedding."""
 
         logger.info(
             f"Performing vector search | "
@@ -211,26 +101,13 @@ class ChromaVectorStore:
         )
 
         try:
-
-            # =================================
-            # Query Vector Database
-            # =================================
             results = self.collection.query(
-
                 query_embeddings=[
                     query_embedding
                 ],
-
                 n_results=top_k
             )
 
-            # =================================
-            # Format Results
-            # =================================
-            #
-            # Convert raw Chroma output
-            # into clean structured format.
-            #
             formatted_results = []
 
             documents = results.get(
@@ -254,22 +131,16 @@ class ChromaVectorStore:
             )[0]
 
             for index in range(len(documents)):
-
                 formatted_results.append({
-
                     "id": ids[index],
-
                     "document": documents[index],
-
                     "distance": distances[index],
-
                     # The collection uses cosine distance,
                     # so similarity = 1 - distance.
                     "score": round(
                         1.0 - float(distances[index]),
                         4
                     ),
-
                     "metadata": (
                         metadatas[index]
                         if metadatas
@@ -286,7 +157,6 @@ class ChromaVectorStore:
             return formatted_results
 
         except Exception as error:
-
             logger.error(
                 f"Vector search failed: "
                 f"{error}"
@@ -325,7 +195,6 @@ class ChromaVectorStore:
         sources: Dict[str, Dict] = {}
 
         for metadata in metadatas:
-
             metadata = metadata or {}
 
             source = metadata.get("source", "unknown")
@@ -406,7 +275,6 @@ class ChromaVectorStore:
             results["ids"],
             results["embeddings"]
         ):
-
             vector = np.asarray(embedding, dtype=float)
 
             norm = float(np.linalg.norm(vector)) or 1.0
@@ -457,4 +325,3 @@ class ChromaVectorStore:
         )
 
         return chunks
-

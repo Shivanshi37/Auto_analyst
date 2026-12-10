@@ -1,6 +1,4 @@
 """
-decision_maker.py
-
 Builds the final decision for an answer.
 
 Uses the confidence score already calculated (it is not recomputed)
@@ -13,20 +11,12 @@ from typing import Dict, Any
 
 
 class DecisionMaker:
-    """
-    Final AI decision engine.
-    """
+    """Builds the final decision payload."""
 
-    # ======================================
-    # Weighted Confidence Model
-    # ======================================
     HIGH_CONFIDENCE_THRESHOLD = 0.85
 
     MEDIUM_CONFIDENCE_THRESHOLD = 0.60
 
-    # ======================================
-    # Main Decision Function
-    # ======================================
     @classmethod
     def make_decision(
         cls,
@@ -40,37 +30,12 @@ class DecisionMaker:
         confidence_result: Dict[str, Any]
     ) -> Dict[str, Any]:
         """
-        Create final decision payload.
+        Create the final decision payload.
 
-        Args:
-            query:
-                Original user query
-
-            generated_response:
-                Final generated answer
-
-            quality_result:
-                Quality scoring metrics
-
-            verification_result:
-                Verification metrics
-
-            hallucination_result:
-                Hallucination analysis
-
-            strategy_result:
-                Verification policy result
-
-            triangulation_result:
-                Source agreement analysis
-
-        Returns:
-            Final decision object
+        The *_result arguments are the outputs of the earlier pipeline
+        steps. Returns the final decision object.
         """
 
-        # ==================================
-        # Extract Metrics
-        # ==================================
         quality_score = (
             quality_result.get(
                 "final_quality_score",
@@ -112,9 +77,6 @@ class DecisionMaker:
             else 0.0
         )
 
-        # ==================================
-        # Confidence Calculation
-        # ==================================
         # Confidence is computed once, by ConfidenceCalculator.
         # The decision reuses that number so the score shown to the
         # user is the same one the approval was based on.
@@ -123,14 +85,10 @@ class DecisionMaker:
             0.0
         )
 
-        # ==================================
-        # Final Confidence Label
-        # ==================================
         if (
             confidence_score
             >= cls.HIGH_CONFIDENCE_THRESHOLD
         ):
-
             final_status = (
                 "high_confidence"
             )
@@ -139,20 +97,15 @@ class DecisionMaker:
             confidence_score
             >= cls.MEDIUM_CONFIDENCE_THRESHOLD
         ):
-
             final_status = (
                 "medium_confidence"
             )
 
         else:
-
             final_status = (
                 "low_confidence"
             )
 
-        # ==================================
-        # Trust Classification
-        # ==================================
         trust_level = (
             cls._determine_trust_level(
                 confidence_score,
@@ -160,9 +113,6 @@ class DecisionMaker:
             )
         )
 
-        # ==================================
-        # Recommendation
-        # ==================================
         recommendation = (
             cls._generate_recommendation(
                 strategy_result=(
@@ -177,9 +127,6 @@ class DecisionMaker:
             )
         )
 
-        # ==================================
-        # Risk Analysis
-        # ==================================
         risk_analysis = (
             cls._generate_risk_analysis(
                 hallucination_result=(
@@ -194,9 +141,6 @@ class DecisionMaker:
             )
         )
 
-        # ==================================
-        # Explainability Summary
-        # ==================================
         explainability_summary = (
             cls._generate_explanation(
                 quality_score=(
@@ -214,128 +158,99 @@ class DecisionMaker:
             )
         )
 
-        # ==================================
-        # Final Decision
-        # ==================================
         approved = all([
             strategy_passed,
             confidence_score >= 0.5,
             hallucination_ratio < 0.7
         ])
 
-        # ==================================
-        # Final Payload
-        # ==================================
         return {
             "query": query,
-
             "approved": approved,
-
             "final_status": final_status,
-
             "trust_level": trust_level,
-
             "confidence_score": (
                 confidence_score
             ),
-
             "generated_response": (
                 generated_response
             ),
-
             "recommendation": (
                 recommendation
             ),
-
             "risk_analysis": (
                 risk_analysis
             ),
-
             "explainability_summary": (
                 explainability_summary
             ),
-
             "decision_breakdown": {
                 "quality_score": (
                     quality_score
                 ),
-
                 "verification_score": (
                     verification_score
                 ),
-
                 "hallucination_ratio": (
                     hallucination_ratio
                 ),
-
                 "triangulation_score": (
                     triangulation_score
                 ),
-
                 "strategy_passed": (
                     strategy_passed
                 )
             },
-
             "verification_summary": {
                 "verification_passed":
                     verification_result.get(
                         "verification_passed",
                         False
                     ),
-
                 "verified_claims":
                     verification_result.get(
                         "verified_claims",
                         []
                     ),
-
                 "partially_verified_claims":
                     verification_result.get(
                         "partially_verified_claims",
                         []
                     ),
-
                 "unverified_claims":
                     verification_result.get(
                         "unverified_claims",
                         []
                     )
             },
-
             "hallucination_summary": {
                 "severity":
                     hallucination_result.get(
                         "severity",
                         "unknown"
                     ),
-
                 "risky_patterns":
                     hallucination_result.get(
                         "risky_patterns",
                         []
                     ),
-
                 "suspicious_statistics":
                     hallucination_result.get(
                         "suspicious_statistics",
                         []
                     )
             },
-
             "source_summary": {
                 "agreement_score":
                     triangulation_result.get(
                         "agreement_score",
                         0.0
                     ),
-
                 "conflict_score":
                     triangulation_result.get(
                         "conflict_score",
                         0.0
                     ),
-
                 "source_diversity_score":
                     triangulation_result.get(
                         "source_diversity_score",
@@ -344,46 +259,34 @@ class DecisionMaker:
             }
         }
 
-    # ======================================
-    # Trust Level
-    # ======================================
     @staticmethod
     def _determine_trust_level(
         confidence_score: float,
         hallucination_ratio: float
     ) -> str:
-        """
-        Determine overall trust level.
-        """
+        """Determine overall trust level."""
 
         if (
             confidence_score >= 0.85
             and hallucination_ratio < 0.2
         ):
-
             return "high_trust"
 
         elif (
             confidence_score >= 0.60
             and hallucination_ratio < 0.5
         ):
-
             return "moderate_trust"
 
         return "low_trust"
 
-    # ======================================
-    # Recommendation
-    # ======================================
     @staticmethod
     def _generate_recommendation(
         strategy_result: Dict[str, Any],
         hallucination_result: Dict[str, Any],
         confidence_score: float
     ) -> str:
-        """
-        Generate final recommendation.
-        """
+        """Generate final recommendation."""
 
         hallucination_severity = (
             hallucination_result.get(
@@ -400,7 +303,6 @@ class DecisionMaker:
         )
 
         if strategy_status == "rejected":
-
             return (
                 "Response failed verification "
                 "checks. Human review "
@@ -408,7 +310,6 @@ class DecisionMaker:
             )
 
         if hallucination_severity == "high":
-
             return (
                 "Potential hallucinations "
                 "detected. Manual validation "
@@ -416,7 +317,6 @@ class DecisionMaker:
             )
 
         if confidence_score >= 0.85:
-
             return (
                 "Response passed all major "
                 "verification checks with "
@@ -424,7 +324,6 @@ class DecisionMaker:
             )
 
         if confidence_score >= 0.60:
-
             return (
                 "Response is reasonably "
                 "trustworthy but should be "
@@ -437,18 +336,13 @@ class DecisionMaker:
             "recommended."
         )
 
-    # ======================================
-    # Risk Analysis
-    # ======================================
     @staticmethod
     def _generate_risk_analysis(
         hallucination_result: Dict[str, Any],
         verification_result: Dict[str, Any],
         quality_result: Dict[str, Any]
     ) -> Dict[str, Any]:
-        """
-        Generate structured risk summary.
-        """
+        """Generate structured risk summary."""
 
         return {
             "hallucination_risk":
@@ -456,19 +350,16 @@ class DecisionMaker:
                     "severity",
                     "unknown"
                 ),
-
             "verification_confidence":
                 verification_result.get(
                     "confidence",
                     "low"
                 ),
-
             "quality_status":
                 quality_result.get(
                     "status",
                     "unknown"
                 ),
-
             "requires_regeneration":
                 quality_result.get(
                     "requires_regeneration",
@@ -476,9 +367,6 @@ class DecisionMaker:
                 )
         }
 
-    # ======================================
-    # Explainability
-    # ======================================
     @staticmethod
     def _generate_explanation(
         quality_score: float,
@@ -486,9 +374,7 @@ class DecisionMaker:
         hallucination_ratio: float,
         triangulation_score: float
     ) -> str:
-        """
-        Create human-readable explanation.
-        """
+        """Create human-readable explanation."""
 
         return (
             f"Quality score: "

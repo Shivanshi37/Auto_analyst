@@ -1,6 +1,4 @@
 """
-planner.py
-
 Decides how a question should be answered before anything is retrieved.
 
 There are two kinds of question, and they need different retrieval:

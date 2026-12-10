@@ -1,6 +1,4 @@
 """
-logger.py
-
 Structured logging to files.
 
 Each query gets its own JSON Lines file (logs/<date>/<query_id>.jsonl)
@@ -15,28 +13,21 @@ import traceback
 from datetime import datetime
 from typing import Dict, Any
 
-
 logger = logging.getLogger(__name__)
 
+
 class PipelineLogger:
-    """
-    Pipeline logger.
-    """
+    """Pipeline logger."""
 
     LOG_BASE_PATH = "logs"
 
     MAX_LOG_SIZE_MB = 10
 
-    # ======================================
-    # Create Log Directory
-    # ======================================
     @classmethod
     def _create_log_directory(
         cls
     ) -> str:
-        """
-        Create daily log directory.
-        """
+        """Create daily log directory."""
 
         current_date = (
             datetime.now().strftime(
@@ -56,43 +47,30 @@ class PipelineLogger:
 
         return log_directory
 
-    # ======================================
-    # Safe JSON Serialization
-    # ======================================
     @staticmethod
     def _safe_serialize(
         data: Any
     ):
-        """
-        Handle non-serializable objects.
-        """
+        """Handle non-serializable objects."""
 
         try:
-
             json.dumps(data)
 
             return data
 
         except TypeError:
-
             return str(data)
 
-    # ======================================
-    # File Rotation Check
-    # ======================================
     @classmethod
     def _should_rotate_log(
         cls,
         file_path: str
     ) -> bool:
-        """
-        Detect oversized logs.
-        """
+        """Detect oversized logs."""
 
         if not os.path.exists(
             file_path
         ):
-
             return False
 
         size_mb = (
@@ -104,16 +82,11 @@ class PipelineLogger:
             size_mb >= cls.MAX_LOG_SIZE_MB
         )
 
-    # ======================================
-    # Rotate Log File
-    # ======================================
     @staticmethod
     def _rotate_log(
         file_path: str
     ):
-        """
-        Rotate oversized logs.
-        """
+        """Rotate oversized logs."""
 
         timestamp = (
             datetime.now().strftime(
@@ -130,9 +103,6 @@ class PipelineLogger:
             rotated_path
         )
 
-    # ======================================
-    # Structured Execution Logging
-    # ======================================
     @classmethod
     def log_execution(
         cls,
@@ -141,72 +111,43 @@ class PipelineLogger:
         level: str = "INFO"
     ):
         """
-        Save structured execution log.
+        Append one execution record to the query's log file.
 
-        Args:
-            query_id:
-                Unique execution ID
-
-            log_data:
-                Pipeline execution data
-
-            level:
-                INFO | WARNING | ERROR
+        `level` is INFO, WARNING or ERROR.
         """
 
         try:
-
-            # ==============================
-            # Create Log Directory
-            # ==============================
             log_directory = (
                 cls._create_log_directory()
             )
 
-            # ==============================
-            # File Path
-            # ==============================
             file_path = os.path.join(
                 log_directory,
                 f"{query_id}.jsonl"
             )
 
-            # ==============================
-            # Rotate If Oversized
-            # ==============================
             if cls._should_rotate_log(
                 file_path
             ):
-
                 cls._rotate_log(
                     file_path
                 )
 
-            # ==============================
-            # Structured Payload
-            # ==============================
             structured_log = {
                 "query_id": query_id,
-
                 "timestamp": (
                     datetime.now()
                     .isoformat()
                 ),
-
                 "log_level": level,
-
                 "pipeline_version":
                     "1.0.0",
-
                 "execution_data":
                     cls._safe_serialize(
                         log_data
                     )
             }
 
-            # ==============================
-            # Write JSON
-            # ==============================
             # One JSON object per line, appended. Several events can
             # share a query id (request received, result, error); in
             # write mode each one erased the previous.
@@ -215,7 +156,6 @@ class PipelineLogger:
                 "a",
                 encoding="utf-8"
             ) as file:
-
                 file.write(
                     json.dumps(
                         structured_log,
@@ -225,16 +165,12 @@ class PipelineLogger:
                 )
 
         except Exception as e:
-
             # Logging must never break the request it describes.
             logger.warning(
                 "Could not write pipeline log: %s",
                 e
             )
 
-    # ======================================
-    # Error Logging
-    # ======================================
     @classmethod
     def log_error(
         cls,
@@ -242,20 +178,15 @@ class PipelineLogger:
         error: Exception,
         context: Dict[str, Any] = None
     ):
-        """
-        Save structured error logs.
-        """
+        """Save structured error logs."""
 
         error_payload = {
             "error_type":
                 type(error).__name__,
-
             "error_message":
                 str(error),
-
             "traceback":
                 traceback.format_exc(),
-
             "context":
                 context or {}
         }
@@ -266,9 +197,6 @@ class PipelineLogger:
             level="ERROR"
         )
 
-    # ======================================
-    # Step Logging
-    # ======================================
     @classmethod
     def log_step(
         cls,
@@ -277,18 +205,13 @@ class PipelineLogger:
         status: str,
         metadata: Dict[str, Any] = None
     ):
-        """
-        Log individual pipeline step.
-        """
+        """Log individual pipeline step."""
 
         step_payload = {
             "step_name": step_name,
-
             "step_status": status,
-
             "metadata":
                 metadata or {},
-
             "timestamp":
                 datetime.now()
                 .isoformat()

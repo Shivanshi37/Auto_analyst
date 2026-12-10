@@ -1,6 +1,4 @@
 """
-gateway.py
-
 HTTP routes of the Auto-Analyst API.
 
     GET  /health    liveness check
@@ -35,9 +33,6 @@ from pydantic import (
     Field
 )
 
-# =====================================
-# Layer 1 → Input Guard
-# =====================================
 from app.layer1_input_guard.validator import (
     InputValidator
 )
@@ -46,16 +41,10 @@ from app.layer1_input_guard.security import (
     SecurityGuard
 )
 
-# =====================================
-# Layer 6 → Orchestrator
-# =====================================
 from app.layer6_orchestrator.orchestrator import (
     Orchestrator
 )
 
-# =====================================
-# Observability
-# =====================================
 from app.layer8_observability.logger import (
     PipelineLogger
 )
@@ -69,30 +58,21 @@ from app.layer8_observability.db_store import (
 )
 from app.service.document_ingestion import DocumentIngestionService
 
-# =====================================
-# Router
-# =====================================
 router = APIRouter()
 
-# =====================================
-# System Components
-# =====================================
 orchestrator = Orchestrator(
     provider="groq"
 )
 
 db_store = DatabaseStore()
 
-# =====================================
-# Request Schema
-# =====================================
+
 class ChatMessage(BaseModel):
     role: str
     content: str
 
 
 class AnalyzeRequest(BaseModel):
-
     query: str = Field(
         ...,
         min_length=InputValidator.MIN_QUERY_LENGTH,
@@ -109,52 +89,34 @@ class AnalyzeRequest(BaseModel):
         default_factory=list
     )
 
-# =====================================
-# Response Schema
-# =====================================
+
 class AnalyzeResponse(BaseModel):
-
     status: str
-
     gateway_query_id: str
-
     processing_time_seconds: float
-
     pipeline_result: Dict[str, Any]
 
-# =====================================
-# Health Check
-# =====================================
+
 @router.get("/health")
 async def health_check():
-    """
-    System health endpoint.
-    """
+    """Liveness check."""
 
     return {
         "status": "healthy",
-
         "service": "Auto-Analyst",
-
         "version": "1.0.0"
     }
 
-# =====================================
-# Readiness Check
-# =====================================
+
 @router.get("/ready")
 async def readiness_check():
-    """
-    Readiness check.
-    """
+    """Readiness check."""
 
     return {
         "ready": True
     }
 
-# =====================================
-# Main Analyze Endpoint
-# =====================================
+
 @router.post(
     "/analyze",
     response_model=AnalyzeResponse
@@ -164,7 +126,7 @@ def analyze_query(
     request: Request
 ):
     """
-    Main AI orchestration endpoint.
+    Validate the question, run the pipeline and return the result.
 
     Declared as a plain `def` on purpose: the pipeline is blocking
     (embedding, vector search, LLM call), and FastAPI runs sync
@@ -172,25 +134,16 @@ def analyze_query(
     the event loop for everyone else.
     """
 
-    # =================================
-    # Gateway Metrics
-    # =================================
     gateway_metrics = (
         MetricsCollector()
     )
 
     gateway_metrics.start_timer()
 
-    # =================================
-    # Query ID
-    # =================================
     gateway_query_id = str(
         uuid.uuid4()
     )
 
-    # =================================
-    # Client Info
-    # =================================
     client_ip = (
         request.client.host
         if request.client
@@ -203,10 +156,6 @@ def analyze_query(
     )
 
     try:
-
-        # ==============================
-        # Extract Payload
-        # ==============================
         raw_query = (
             request_data.query
         )
@@ -216,9 +165,6 @@ def analyze_query(
             .verification_mode
         )
 
-        # ==============================
-        # Input Validation
-        # ==============================
         validated_query = (
             InputValidator
             .validate_query(
@@ -233,53 +179,34 @@ def analyze_query(
             )
         )
 
-        # ==============================
-        # Security Scan
-        # ==============================
         SecurityGuard.scan_query(
             validated_query
         )
 
-        # ==============================
-        # Gateway Logging
-        # ==============================
         PipelineLogger.log_step(
             query_id=(
                 gateway_query_id
             ),
-
             step_name="gateway_request",
-
             status="received",
-
             metadata={
                 "client_ip":
                     client_ip,
-
                 "user_agent":
                     user_agent,
-
                 "verification_mode":
                     validated_mode
             }
         )
 
-        # ==============================
-        # Execute Orchestrator
-        # ==============================
         pipeline_result = (
             orchestrator.execute(
                  query=validated_query,
-
                 verification_mode=validated_mode,
-
                 messages=request_data.messages
             )
         )
 
-        # ==============================
-        # Stop Metrics
-        # ==============================
         gateway_metrics.stop_timer()
 
         processing_time = (
@@ -287,74 +214,48 @@ def analyze_query(
             .get_execution_time()
         )
 
-        # ==============================
-        # Success Logging
-        # ==============================
         PipelineLogger.log_execution(
             query_id=(
                 gateway_query_id
             ),
-
             log_data={
-
                 "gateway_status":
                     "success",
-
                 "processing_time":
                     processing_time,
-
                 "pipeline_result":
                     pipeline_result
             }
         )
 
-        # ==============================
-        # Save Gateway Event
-        # ==============================
         db_store.save_event(
             query_id=(
                 gateway_query_id
             ),
-
             event_name=
             "gateway_success",
-
             metadata={
                 "processing_time":
                     processing_time,
-
                 "client_ip":
                     client_ip
             }
         )
 
-        # ==============================
-        # Final API Response
-        # ==============================
         return AnalyzeResponse(
-
             status="completed",
-
             gateway_query_id=
             gateway_query_id,
-
             processing_time_seconds=
             processing_time,
-
             pipeline_result=
             pipeline_result
         )
 
-    # =================================
-    # HTTP Errors
-    # =================================
     except HTTPException as error:
-
         PipelineLogger.log_error(
             query_id=gateway_query_id,
-
             error=error,
-
             context={
                 "client_ip":
                     client_ip
@@ -363,22 +264,15 @@ def analyze_query(
 
         raise error
 
-    # =================================
-    # Internal Errors
-    # =================================
     except Exception as error:
-
         gateway_metrics.stop_timer()
 
         PipelineLogger.log_error(
             query_id=gateway_query_id,
-
             error=error,
-
             context={
                 "traceback":
                     traceback.format_exc(),
-
                 "query":
                     request_data.query
             }
@@ -387,39 +281,30 @@ def analyze_query(
         db_store.save_error(
             query_id=
             gateway_query_id,
-
             error_type=
             type(error).__name__,
-
             error_message=
             str(error),
-
             traceback_data=
             traceback.format_exc()
         )
 
         return JSONResponse(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-
             content={
-
                 "status":
                     "failed",
-
                 "gateway_query_id":
                     gateway_query_id,
-
                 "message":
                     "Internal server error.",
-
                 "processing_time_seconds":
                     gateway_metrics
                     .get_execution_time()
             }
         )
-# =====================================
-# Document Upload
-# =====================================
+
+
 UPLOAD_DIR = Path("data/uploads")
 
 ALLOWED_UPLOAD_EXTENSIONS = {".pdf", ".txt"}
@@ -458,9 +343,7 @@ def safe_upload_name(filename: Optional[str]) -> str:
 def upload_document(
     file: UploadFile = File(...)
 ):
-    """
-    Upload and index a document.
-    """
+    """Upload and index a document."""
 
     file_name = safe_upload_name(file.filename)
 
@@ -503,13 +386,11 @@ def upload_document(
     file_path.write_bytes(content)
 
     try:
-
         result = DocumentIngestionService().ingest(
             str(file_path)
         )
 
     except ValueError as error:
-
         # Raised for files with no extractable text.
         file_path.unlink(missing_ok=True)
 
@@ -522,7 +403,6 @@ def upload_document(
         )
 
     except Exception:
-
         file_path.unlink(missing_ok=True)
 
         raise

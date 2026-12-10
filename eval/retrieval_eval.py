@@ -44,7 +44,7 @@ from app.layer3_rag.keyword_search import (  # noqa: E402
     reciprocal_rank_fusion,
 )
 from app.layer3_rag.layer3a_retriever import Retriever  # noqa: E402
-from app.utlis.text_splitter import TextSplitter  # noqa: E402
+from app.utils.text_splitter import TextSplitter  # noqa: E402
 
 CORPUS = ROOT / "eval" / "corpus"
 

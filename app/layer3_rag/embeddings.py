@@ -1,50 +1,7 @@
 """
-embeddings.py
-
-Purpose:
---------
-Converts text into dense vector embeddings.
-
-Why Embeddings Matter:
-----------------------
-Embeddings transform human language
-into numerical vector representations.
-
-These vectors enable:
-- semantic search
-- similarity matching
-- RAG systems
-- vector databases
-- memory retrieval
-- clustering
-- recommendation systems
-
-Architecture Role:
-------------------
-User Query / Documents
-    ↓
-Embedding Model
-    ↓
-Vector Embeddings
-    ↓
-Vector Database / Retrieval System
-
-Current Embedding Strategy:
----------------------------
-- SentenceTransformer model
-- Lightweight local embeddings
-- CPU/GPU compatible
-- Fast semantic encoding
-
-Future Upgrade Options:
------------------------
-Later this layer may support:
-- OpenAI embeddings
-- BGE models
-- Instructor models
-- multilingual embeddings
-- hybrid sparse+dense retrieval
-- quantized embedding models
+Converts text into dense vector embeddings with a local
+SentenceTransformer model. The vectors are used for retrieval and for
+similarity checks in verification.
 """
 
 import logging
@@ -56,16 +13,6 @@ from sentence_transformers import (
     SentenceTransformer
 )
 
-
-# =====================================
-# Logger
-# =====================================
-#
-# Useful for:
-# - debugging
-# - monitoring
-# - performance tracking
-#
 logger = logging.getLogger(__name__)
 
 
@@ -73,23 +20,8 @@ class EmbeddingModel:
     """
     Wrapper around SentenceTransformer.
 
-    Responsibilities:
-    -----------------
-    - load embedding model
-    - generate embeddings
-    - normalize vectors
-    - support batch processing
-
-    Design Benefits:
-    ----------------
-    Abstracts embedding provider.
-
-    Future providers can replace:
-    - SentenceTransformer
-    - OpenAI
-    - Cohere
-    - BGE
-    without changing higher layers.
+    Callers depend on this class, not on the embedding library, so
+    the provider can be replaced here.
     """
 
     def __init__(
@@ -98,25 +30,10 @@ class EmbeddingModel:
         device: str = "cpu"
     ):
         """
-        Initialize embedding model.
+        Load the embedding model.
 
-        Args:
-            model_name:
-                Name of embedding model
-
-            device:
-                cpu or cuda
-
-        Default Model:
-        ----------------
-        all-MiniLM-L6-v2
-
-        Why?
-        ----
-        - lightweight
-        - fast inference
-        - low memory usage
-        - good semantic quality
+        `device` is "cpu" or "cuda". The default model,
+        all-MiniLM-L6-v2, is small and fast enough to run on CPU.
         """
 
         self.model_name = model_name
@@ -128,18 +45,7 @@ class EmbeddingModel:
             f"{model_name}"
         )
 
-        # =====================================
-        # Load Embedding Model
-        # =====================================
-        #
-        # This may take time during startup.
-        #
-        # Model loads into:
-        # - CPU memory
-        # - GPU VRAM (if cuda)
-        #
         try:
-
             self.model = SentenceTransformer(
                 model_name,
                 device=device
@@ -150,7 +56,6 @@ class EmbeddingModel:
             )
 
         except Exception as error:
-
             logger.error(
                 f"Failed to load embedding model: "
                 f"{error}"
@@ -162,68 +67,27 @@ class EmbeddingModel:
         self,
         text: str
     ) -> List[float]:
-        """
-        Generate embedding for single text.
+        """Return the embedding of one text as a list of floats."""
 
-        Flow:
-        -----
-        1. Validate input
-        2. Encode text
-        3. Normalize embedding
-        4. Convert to Python list
-
-        Args:
-            text:
-                Input text string
-
-        Returns:
-            Dense vector embedding
-        """
-
-        # =====================================
-        # Validate Input
-        # =====================================
         if not text or not text.strip():
-
             raise ValueError(
                 "Input text cannot be empty"
             )
 
-        # =====================================
-        # Generate Embedding
-        # =====================================
-        #
-        # normalize_embeddings=True
-        # improves cosine similarity search.
-        #
+        # Normalized vectors make the dot product equal to cosine
+        # similarity.
         embedding = self.model.encode(
-
             text,
-
             normalize_embeddings=True
         )
 
-        # =====================================
-        # Convert NumPy → Python List
-        # =====================================
-        #
-        # Useful for:
-        # - JSON serialization
-        # - APIs
-        # - vector DB insertion
-        #
         return embedding.tolist()
-    
+
     def generate_embedding_numpy(
         self,
         text: str
     ):
-        """
-        Return a NumPy embedding.
-
-        Useful for cosine similarity
-        and other ML computations.
-        """
+        """Return the embedding of one text as a NumPy array."""
 
         if not text or not text.strip():
             raise ValueError("Input text cannot be empty")
@@ -239,43 +103,25 @@ class EmbeddingModel:
         batch_size: int = 32
     ) -> List[List[float]]:
         """
-        Generate embeddings for multiple texts.
+        Generate embeddings for several texts.
 
-        Batch processing is significantly faster
-        than generating embeddings one-by-one.
-
-        Args:
-            texts:
-                List of input texts
-
-            batch_size:
-                Batch inference size
-
-        Returns:
-            List of vector embeddings
+        Encoding in batches is much faster than one text at a time.
         """
 
-        # =====================================
-        # Validate Input
-        # =====================================
         if not texts:
-
             raise ValueError(
                 "Input text list cannot be empty"
             )
 
-        # Remove empty strings
+        # Empty strings are dropped, so the result can be shorter than
+        # `texts`.
         cleaned_texts = [
-
             text.strip()
-
             for text in texts
-
             if text and text.strip()
         ]
 
         if not cleaned_texts:
-
             raise ValueError(
                 "No valid texts provided"
             )
@@ -285,15 +131,9 @@ class EmbeddingModel:
             f"{len(cleaned_texts)} texts"
         )
 
-        # =====================================
-        # Batch Embedding Generation
-        # =====================================
         embeddings = self.model.encode(
-
             cleaned_texts,
-
             batch_size=batch_size,
-
             normalize_embeddings=True
         )
 

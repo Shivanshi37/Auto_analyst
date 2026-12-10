@@ -1,6 +1,4 @@
 """
-hallucination_detector.py
-
 Estimates how much of an answer is unsupported.
 
 The hallucination ratio comes from the verifier's counts of verified,
@@ -14,14 +12,8 @@ from typing import Dict, List, Any
 
 
 class HallucinationDetector:
-    """
-    Detect hallucination patterns
-    in generated responses.
-    """
+    """Detects hallucination patterns in generated responses."""
 
-    # ======================================
-    # High-Risk Certainty Language
-    # ======================================
     HIGH_RISK_KEYWORDS = [
         "always",
         "never",
@@ -36,9 +28,6 @@ class HallucinationDetector:
         "fully accurate"
     ]
 
-    # ======================================
-    # Speculative Language
-    # ======================================
     SPECULATIVE_KEYWORDS = [
         "might",
         "may",
@@ -50,9 +39,6 @@ class HallucinationDetector:
         "seems to"
     ]
 
-    # ======================================
-    # Hallucination Indicators
-    # ======================================
     HALLUCINATION_PATTERNS = [
         "according to experts",
         "research proves",
@@ -63,9 +49,6 @@ class HallucinationDetector:
         "most researchers agree"
     ]
 
-    # ======================================
-    # Fake Citation Patterns
-    # ======================================
     FAKE_CITATION_PATTERNS = [
         r"\[\d+\]",
         r"\(source.*?\)",
@@ -77,9 +60,6 @@ class HallucinationDetector:
 
     MEDIUM_RISK_THRESHOLD = 0.4
 
-    # ======================================
-    # Main Detection
-    # ======================================
     @classmethod
     def detect(
         cls,
@@ -89,44 +69,25 @@ class HallucinationDetector:
         partially_verified_claims: List[str] = None
     ) -> Dict[str, Any]:
         """
-        Detect hallucination severity.
+        Estimate how much of the response is unsupported.
 
-        Args:
-            response:
-                Full generated response
-
-            verified_claims:
-                Context-supported claims
-
-            unverified_claims:
-                Unsupported claims
-
-        Returns:
-            Hallucination analysis
+        The claim lists come from VerificationAgent. Returns the
+        hallucination ratio, a severity label and the risky wording found.
         """
 
-        # ==================================
-        # Input Validation
-        # ==================================
         if not response.strip():
-
             return cls._empty_result()
 
         response_lower = response.lower()
 
         risky_patterns = []
 
-        # ==================================
-        # Detect High-Risk Certainty
-        # ==================================
         certainty_hits = []
 
         for keyword in (
             cls.HIGH_RISK_KEYWORDS
         ):
-
             if keyword in response_lower:
-
                 certainty_hits.append(
                     keyword
                 )
@@ -139,32 +100,22 @@ class HallucinationDetector:
                     )
                 )
 
-        # ==================================
-        # Detect Speculative Language
-        # ==================================
         speculative_hits = []
 
         for keyword in (
             cls.SPECULATIVE_KEYWORDS
         ):
-
             if keyword in response_lower:
-
                 speculative_hits.append(
                     keyword
                 )
 
-        # ==================================
-        # Detect Hallucination Patterns
-        # ==================================
         hallucination_hits = []
 
         for pattern in (
             cls.HALLUCINATION_PATTERNS
         ):
-
             if pattern in response_lower:
-
                 hallucination_hits.append(
                     pattern
                 )
@@ -177,9 +128,6 @@ class HallucinationDetector:
                     )
                 )
 
-        # ==================================
-        # Detect Suspicious Statistics
-        # ==================================
         suspicious_numbers = (
             cls._detect_suspicious_statistics(
                 response
@@ -187,7 +135,6 @@ class HallucinationDetector:
         )
 
         if suspicious_numbers:
-
             risky_patterns.append(
                 (
                     "Potentially fabricated "
@@ -195,9 +142,6 @@ class HallucinationDetector:
                 )
             )
 
-        # ==================================
-        # Detect Citation Issues
-        # ==================================
         fake_citation_hits = (
             cls._detect_fake_citations(
                 response_lower
@@ -205,7 +149,6 @@ class HallucinationDetector:
         )
 
         if fake_citation_hits:
-
             risky_patterns.append(
                 (
                     "Suspicious citation "
@@ -213,9 +156,6 @@ class HallucinationDetector:
                 )
             )
 
-        # ==================================
-        # Hallucination Ratio
-        # ==================================
         # Partially verified claims count towards the total. Leaving
         # them out made the ratio 1.0 whenever no sentence was fully
         # verified, even if most were partially supported.
@@ -228,11 +168,9 @@ class HallucinationDetector:
         )
 
         if total_claims == 0:
-
             hallucination_ratio = 1.0
 
         else:
-
             hallucination_ratio = (
                 len(unverified_claims)
                 /
@@ -244,9 +182,6 @@ class HallucinationDetector:
             2
         )
 
-        # ==================================
-        # Severity Classification
-        # ==================================
         severity = (
             cls._classify_severity(
                 hallucination_ratio,
@@ -256,9 +191,6 @@ class HallucinationDetector:
             )
         )
 
-        # ==================================
-        # Confidence Penalty
-        # ==================================
         confidence_penalty = round(
             min(
                 (
@@ -276,60 +208,43 @@ class HallucinationDetector:
             2
         )
 
-        # ==================================
-        # Final Result
-        # ==================================
         return {
             "hallucination_detected": (
                 hallucination_ratio > 0
             ),
-
             "hallucination_ratio": (
                 hallucination_ratio
             ),
-
             "severity": severity,
-
             "confidence_penalty": (
                 confidence_penalty
             ),
-
             "verified_claims_count": (
                 len(verified_claims)
             ),
-
             "unverified_claims_count": (
                 len(unverified_claims)
             ),
-
             "speculative_language_detected": (
                 speculative_hits
             ),
-
             "certainty_language_detected": (
                 certainty_hits
             ),
-
             "hallucination_indicators": (
                 hallucination_hits
             ),
-
             "suspicious_statistics": (
                 suspicious_numbers
             ),
-
             "fake_citation_patterns": (
                 fake_citation_hits
             ),
-
             "risky_patterns": (
                 risky_patterns
             )
         }
 
-    # ======================================
-    # Severity Classification
-    # ======================================
     @classmethod
     def _classify_severity(
         cls,
@@ -338,9 +253,7 @@ class HallucinationDetector:
         certainty_hits: List[str],
         fake_citation_hits: List[str]
     ) -> str:
-        """
-        Determine hallucination severity.
-        """
+        """Determine hallucination severity."""
 
         risk_score = (
             hallucination_ratio
@@ -365,29 +278,21 @@ class HallucinationDetector:
             risk_score
             >= cls.HIGH_RISK_THRESHOLD
         ):
-
             return "high"
 
         elif (
             risk_score
             >= cls.MEDIUM_RISK_THRESHOLD
         ):
-
             return "medium"
 
         return "low"
 
-    # ======================================
-    # Suspicious Statistics
-    # ======================================
     @staticmethod
     def _detect_suspicious_statistics(
         response: str
     ) -> List[str]:
-        """
-        Detect potentially fabricated
-        numeric claims.
-        """
+        """Return every percentage figure in the response."""
 
         suspicious_numbers = []
 
@@ -397,31 +302,24 @@ class HallucinationDetector:
         )
 
         for number in numbers:
-
             suspicious_numbers.append(
                 number
             )
 
         return suspicious_numbers
 
-    # ======================================
-    # Citation Detection
-    # ======================================
     @classmethod
     def _detect_fake_citations(
         cls,
         response_lower: str
     ) -> List[str]:
-        """
-        Detect suspicious citation patterns.
-        """
+        """Detect suspicious citation patterns."""
 
         matches = []
 
         for pattern in (
             cls.FAKE_CITATION_PATTERNS
         ):
-
             findings = re.findall(
                 pattern,
                 response_lower
@@ -431,14 +329,9 @@ class HallucinationDetector:
 
         return matches
 
-    # ======================================
-    # Empty Result
-    # ======================================
     @staticmethod
     def _empty_result() -> Dict[str, Any]:
-        """
-        Standard empty response result.
-        """
+        """Standard empty response result."""
 
         return {
             "hallucination_detected": True,

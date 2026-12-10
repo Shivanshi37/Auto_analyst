@@ -1,6 +1,4 @@
 """
-verification_strategy.py
-
 Applies the verification mode to a verification result.
 
 Each of the five modes (strict, hard, balanced, soft, permissive)
@@ -14,14 +12,8 @@ from typing import Dict, Any
 
 
 class VerificationStrategy:
-    """
-    Controls verification policies
-    and orchestration decisions.
-    """
+    """Applies a verification mode's policy to a verification result."""
 
-    # ======================================
-    # Verification Modes
-    # ======================================
     MODES = {
         "strict": {
             "min_score": 0.90,
@@ -30,7 +22,6 @@ class VerificationStrategy:
             "retry_on_fail": True,
             "allow_unverified_claims": False
         },
-
         "hard": {
             "min_score": 0.75,
             "max_hallucination_risk": "medium",
@@ -38,7 +29,6 @@ class VerificationStrategy:
             "retry_on_fail": True,
             "allow_unverified_claims": False
         },
-
         "balanced": {
             "min_score": 0.60,
             "max_hallucination_risk": "medium",
@@ -46,7 +36,6 @@ class VerificationStrategy:
             "retry_on_fail": True,
             "allow_unverified_claims": True
         },
-
         "soft": {
             "min_score": 0.45,
             "max_hallucination_risk": "high",
@@ -54,7 +43,6 @@ class VerificationStrategy:
             "retry_on_fail": False,
             "allow_unverified_claims": True
         },
-
         "permissive": {
             "min_score": 0.25,
             "max_hallucination_risk": "high",
@@ -64,18 +52,12 @@ class VerificationStrategy:
         }
     }
 
-    # ======================================
-    # Risk Levels
-    # ======================================
     RISK_LEVELS = {
         "low": 1,
         "medium": 2,
         "high": 3
     }
 
-    # ======================================
-    # Main Evaluation
-    # ======================================
     @classmethod
     def evaluate(
         cls,
@@ -83,37 +65,19 @@ class VerificationStrategy:
         mode: str = "hard"
     ) -> Dict[str, Any]:
         """
-        Apply verification strategy.
+        Apply the policy of `mode` to the verifier's output.
 
-        Args:
-            verification_result:
-                Output from verifier
-
-            mode:
-                strict
-                hard
-                balanced
-                soft
-                permissive
-
-        Returns:
-            Policy decision result
+        `mode` is one of strict, hard, balanced, soft, permissive.
+        Returns the policy decision.
         """
 
-        # ==================================
-        # Validate Mode
-        # ==================================
         if mode not in cls.MODES:
-
             raise ValueError(
                 f"Unsupported mode: {mode}"
             )
 
         policy = cls.MODES[mode]
 
-        # ==================================
-        # Extract Verification Metrics
-        # ==================================
         verification_score = (
             verification_result.get(
                 "verification_score",
@@ -149,17 +113,11 @@ class VerificationStrategy:
             )
         )
 
-        # ==================================
-        # Score Validation
-        # ==================================
         passed_score_threshold = (
             verification_score
             >= policy["min_score"]
         )
 
-        # ==================================
-        # Hallucination Risk Validation
-        # ==================================
         risk_allowed = (
             cls.RISK_LEVELS[
                 hallucination_risk
@@ -172,9 +130,6 @@ class VerificationStrategy:
             ]
         )
 
-        # ==================================
-        # Partial Verification Validation
-        # ==================================
         partial_verification_allowed = (
             (
                 policy[
@@ -189,9 +144,6 @@ class VerificationStrategy:
             )
         )
 
-        # ==================================
-        # Unverified Claims Validation
-        # ==================================
         unverified_claims_allowed = (
             (
                 policy[
@@ -206,9 +158,6 @@ class VerificationStrategy:
             )
         )
 
-        # ==================================
-        # Final Decision
-        # ==================================
         passed = all([
             passed_score_threshold,
             risk_allowed,
@@ -216,11 +165,7 @@ class VerificationStrategy:
             unverified_claims_allowed
         ])
 
-        # ==================================
-        # Recommended Action
-        # ==================================
         if passed:
-
             status = "approved"
 
             recommended_action = (
@@ -228,7 +173,6 @@ class VerificationStrategy:
             )
 
         else:
-
             status, recommended_action = (
                 cls._determine_failure_action(
                     mode=mode,
@@ -243,9 +187,6 @@ class VerificationStrategy:
                 )
             )
 
-        # ==================================
-        # Risk Summary
-        # ==================================
         risk_summary = (
             cls._generate_risk_summary(
                 verification_score=(
@@ -260,52 +201,36 @@ class VerificationStrategy:
             )
         )
 
-        # ==================================
-        # Final Result
-        # ==================================
         return {
             "mode": mode,
-
             "status": status,
-
             "passed": passed,
-
             "recommended_action": (
                 recommended_action
             ),
-
             "verification_score": (
                 verification_score
             ),
-
             "confidence": confidence,
-
             "hallucination_risk": (
                 hallucination_risk
             ),
-
             "policy_applied": policy,
-
             "checks": {
                 "score_threshold_passed": (
                     passed_score_threshold
                 ),
-
                 "risk_level_passed": (
                     risk_allowed
                 ),
-
                 "partial_verification_allowed": (
                     partial_verification_allowed
                 ),
-
                 "unverified_claims_allowed": (
                     unverified_claims_allowed
                 )
             },
-
             "risk_summary": risk_summary,
-
             "retry_recommended": (
                 recommended_action
                 in [
@@ -315,9 +240,6 @@ class VerificationStrategy:
             )
         }
 
-    # ======================================
-    # Failure Action
-    # ======================================
     @classmethod
     def _determine_failure_action(
         cls,
@@ -327,22 +249,14 @@ class VerificationStrategy:
         hallucination_risk: str,
         confidence: str
     ):
-        """
-        Determine pipeline action.
-        """
+        """Determine pipeline action."""
 
-        # ==================================
-        # Strict / Hard Modes
-        # ==================================
         if mode in [
             "strict",
             "hard"
         ]:
-
             if policy["retry_on_fail"]:
-
                 if verification_score < 0.4:
-
                     return (
                         "rejected",
                         "regenerate_response"
@@ -358,13 +272,8 @@ class VerificationStrategy:
                 "block_response"
             )
 
-        # ==================================
-        # Balanced Mode
-        # ==================================
         if mode == "balanced":
-
             if hallucination_risk == "high":
-
                 return (
                     "warning",
                     "mark_low_confidence"
@@ -375,47 +284,35 @@ class VerificationStrategy:
                 "continue_with_warning"
             )
 
-        # ==================================
-        # Soft / Permissive
-        # ==================================
         return (
             "approved_with_warning",
             "continue_pipeline"
         )
 
-    # ======================================
-    # Risk Summary
-    # ======================================
     @staticmethod
     def _generate_risk_summary(
         verification_score: float,
         hallucination_risk: str,
         unverified_claims: int
     ) -> str:
-        """
-        Generate human-readable
-        risk explanation.
-        """
+        """Generate a human-readable risk explanation."""
 
         if (
             hallucination_risk == "high"
             or verification_score < 0.4
         ):
-
             return (
                 "High hallucination risk "
                 "detected."
             )
 
         if unverified_claims >= 3:
-
             return (
                 "Multiple unsupported "
                 "claims detected."
             )
 
         if verification_score >= 0.85:
-
             return (
                 "Strong grounding confidence."
             )

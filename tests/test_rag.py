@@ -128,7 +128,7 @@ def test_transient_errors_are_retried():
 # ---------------------------------------------------------------
 
 def test_overlap_repeats_the_end_of_the_previous_chunk():
-    from app.utlis.text_splitter import TextSplitter
+    from app.utils.text_splitter import TextSplitter
 
     text = " ".join(f"Sentence number {n} is here." for n in range(12))
 

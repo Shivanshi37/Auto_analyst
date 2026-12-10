@@ -1,6 +1,4 @@
 """
-db_store.py
-
 SQLite storage for runs (logs/query_history.db).
 
 Saves each execution, its metrics, gateway events and errors. Nothing
@@ -17,24 +15,16 @@ from contextlib import contextmanager
 from datetime import datetime
 from typing import Dict, Any, List
 
-
 logger = logging.getLogger(__name__)
 
 
 class DatabaseStore:
-    """
-    SQLite storage layer.
-    """
+    """SQLite storage layer."""
 
     DATABASE_PATH = "logs/query_history.db"
 
-    # ======================================
-    # Initialization
-    # ======================================
     def __init__(self):
-        """
-        Initialize database.
-        """
+        """Initialize database."""
 
         # The logs folder is not in version control, so it may
         # not exist on a fresh clone.
@@ -60,17 +50,11 @@ class DatabaseStore:
 
         self._create_tables()
 
-    # ======================================
-    # Context Manager
-    # ======================================
     @contextmanager
     def transaction(self):
-        """
-        Safe database transaction.
-        """
+        """Safe database transaction."""
 
         with self._lock:
-
             try:
                 yield
                 self.connection.commit()
@@ -79,19 +63,10 @@ class DatabaseStore:
                 self.connection.rollback()
                 raise
 
-    # ======================================
-    # Create Tables
-    # ======================================
     def _create_tables(self):
-        """
-        Create database schema.
-        """
+        """Create database schema."""
 
         with self.transaction():
-
-            # ==============================
-            # Executions Table
-            # ==============================
             self.cursor.execute("""
             CREATE TABLE IF NOT EXISTS executions (
 
@@ -125,9 +100,6 @@ class DatabaseStore:
             )
             """)
 
-            # ==============================
-            # Metrics Table
-            # ==============================
             self.cursor.execute("""
             CREATE TABLE IF NOT EXISTS metrics (
 
@@ -143,9 +115,6 @@ class DatabaseStore:
             )
             """)
 
-            # ==============================
-            # Events Table
-            # ==============================
             self.cursor.execute("""
             CREATE TABLE IF NOT EXISTS events (
 
@@ -161,9 +130,6 @@ class DatabaseStore:
             )
             """)
 
-            # ==============================
-            # Errors Table
-            # ==============================
             self.cursor.execute("""
             CREATE TABLE IF NOT EXISTS errors (
 
@@ -181,9 +147,6 @@ class DatabaseStore:
             )
             """)
 
-    # ======================================
-    # Save Execution
-    # ======================================
     def save_execution(
         self,
         query_id: str,
@@ -192,12 +155,9 @@ class DatabaseStore:
         metrics: Dict[str, Any],
         provider: str = "unknown"
     ):
-        """
-        Save pipeline execution.
-        """
+        """Save pipeline execution."""
 
         with self.transaction():
-
             insert_query = """
             INSERT INTO executions (
 
@@ -222,45 +182,33 @@ class DatabaseStore:
 
             values = (
                 query_id,
-
                 query,
-
                 generated_response,
-
                 metrics.get(
                     "final_status"
                 ),
-
                 metrics.get(
                     "confidence_score"
                 ),
-
                 metrics.get(
                     "verification_score"
                 ),
-
                 metrics.get(
                     "hallucination_risk"
                 ),
-
                 metrics.get(
                     "reliability_score"
                 ),
-
                 metrics.get(
                     "execution_time_seconds"
                 ),
-
                 metrics.get(
                     "retry_count"
                 ),
-
                 metrics.get(
                     "pipeline_health"
                 ),
-
                 provider,
-
                 datetime.now()
                 .isoformat()
             )
@@ -274,24 +222,17 @@ class DatabaseStore:
                 "Execution stored"
             )
 
-    # ======================================
-    # Save Metrics
-    # ======================================
     def save_metrics(
         self,
         query_id: str,
         metrics: Dict[str, Any]
     ):
-        """
-        Save detailed metrics.
-        """
+        """Save detailed metrics."""
 
         with self.transaction():
-
             for key, value in (
                 metrics.items()
             ):
-
                 self.cursor.execute("""
                 INSERT INTO metrics (
 
@@ -311,21 +252,15 @@ class DatabaseStore:
                     .isoformat()
                 ))
 
-    # ======================================
-    # Save Event
-    # ======================================
     def save_event(
         self,
         query_id: str,
         event_name: str,
         metadata: Dict[str, Any] = None
     ):
-        """
-        Save execution event.
-        """
+        """Save execution event."""
 
         with self.transaction():
-
             self.cursor.execute("""
             INSERT INTO events (
 
@@ -339,20 +274,14 @@ class DatabaseStore:
             VALUES (?, ?, ?, ?)
             """, (
                 query_id,
-
                 event_name,
-
                 json.dumps(
                     metadata or {}
                 ),
-
                 datetime.now()
                 .isoformat()
             ))
 
-    # ======================================
-    # Save Error
-    # ======================================
     def save_error(
         self,
         query_id: str,
@@ -360,12 +289,9 @@ class DatabaseStore:
         error_message: str,
         traceback_data: str = ""
     ):
-        """
-        Save structured error.
-        """
+        """Save structured error."""
 
         with self.transaction():
-
             self.cursor.execute("""
             INSERT INTO errors (
 
@@ -380,28 +306,15 @@ class DatabaseStore:
             VALUES (?, ?, ?, ?, ?)
             """, (
                 query_id,
-
                 error_type,
-
                 error_message,
-
                 traceback_data,
-
                 datetime.now()
                 .isoformat()
             ))
 
-
-
-
-
-    # ======================================
-    # Close Connection
-    # ======================================
     def close(self):
-        """
-        Close database connection.
-        """
+        """Close database connection."""
 
         self.connection.close()
 
