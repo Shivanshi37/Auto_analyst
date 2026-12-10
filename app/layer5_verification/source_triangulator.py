@@ -29,10 +29,7 @@ class SourceTriangulator:
     MIN_CLAIM_LENGTH = 15
 
     @classmethod
-    def triangulate(
-        cls,
-        retrieved_documents: List[Dict[str, Any]]
-    ) -> Dict[str, Any]:
+    def triangulate(cls, retrieved_documents: List[Dict[str, Any]]) -> Dict[str, Any]:
         """
         Analyze agreement between sources.
 
@@ -49,45 +46,29 @@ class SourceTriangulator:
         chunks_per_source: Dict[str, List[str]] = {}
 
         for doc in retrieved_documents:
-            text = (
-                doc.get("text", "")
-                .lower()
-                .strip()
-            )
+            text = doc.get("text", "").lower().strip()
 
             source = doc.get("source") or "unknown"
 
-            chunks_per_source.setdefault(
-                source, []
-            ).append(text)
+            chunks_per_source.setdefault(source, []).append(text)
 
         total_chunks = len(retrieved_documents)
 
         normalized_docs = [
-            {
-                "text": " ".join(texts),
-                "source": source
-            }
+            {"text": " ".join(texts), "source": source}
             for source, texts in chunks_per_source.items()
         ]
 
         # Agreement needs at least two different documents.
         if len(normalized_docs) < 2:
-            return cls._single_source_result(
-                total_chunks=total_chunks
-            )
+            return cls._single_source_result(total_chunks=total_chunks)
 
         source_claims = []
 
         for doc in normalized_docs:
-            claims = cls._extract_claims(
-                doc["text"]
-            )
+            claims = cls._extract_claims(doc["text"])
 
-            source_claims.append({
-                "source": doc["source"],
-                "claims": claims
-            })
+            source_claims.append({"source": doc["source"], "claims": claims})
 
         agreement_pairs = 0
 
@@ -99,41 +80,25 @@ class SourceTriangulator:
 
         total_pairs = 0
 
-        for i in range(
-            len(source_claims)
-        ):
-            for j in range(
-                i + 1,
-                len(source_claims)
-            ):
+        for i in range(len(source_claims)):
+            for j in range(i + 1, len(source_claims)):
                 total_pairs += 1
 
                 source_a = source_claims[i]
 
                 source_b = source_claims[j]
 
-                similarity = (
-                    cls._calculate_similarity(
-                        source_a["claims"],
-                        source_b["claims"]
-                    )
+                similarity = cls._calculate_similarity(
+                    source_a["claims"], source_b["claims"]
                 )
 
                 pair_result = {
-                    "source_a": (
-                        source_a["source"]
-                    ),
-                    "source_b": (
-                        source_b["source"]
-                    ),
-                    "similarity": (
-                        round(similarity, 2)
-                    )
+                    "source_a": (source_a["source"]),
+                    "source_b": (source_b["source"]),
+                    "similarity": (round(similarity, 2)),
                 }
 
-                pair_results.append(
-                    pair_result
-                )
+                pair_results.append(pair_result)
 
                 if similarity >= 0.60:
                     agreement_pairs += 1
@@ -158,44 +123,23 @@ class SourceTriangulator:
             return cls._unrelated_sources_result(
                 total_chunks=total_chunks,
                 unique_sources=len(normalized_docs),
-                pair_results=pair_results
+                pair_results=pair_results,
             )
 
-        agreement_score = round(
-            agreement_pairs / related_pairs,
-            2
-        )
+        agreement_score = round(agreement_pairs / related_pairs, 2)
 
         conflict_score = None
 
         unique_sources = len(normalized_docs)
 
-        diversity_score = round(
-            unique_sources
-            /
-            max(total_chunks, 1),
-            2
-        )
+        diversity_score = round(unique_sources / max(total_chunks, 1), 2)
 
-        trust_score = round(
-            (
-                agreement_score * 0.6
-                +
-                diversity_score * 0.4
-            ),
-            2
-        )
+        trust_score = round((agreement_score * 0.6 + diversity_score * 0.4), 2)
 
-        if (
-            agreement_score
-            >= cls.HIGH_AGREEMENT_THRESHOLD
-        ):
+        if agreement_score >= cls.HIGH_AGREEMENT_THRESHOLD:
             status = "high_agreement"
 
-        elif (
-            agreement_score
-            >= cls.MEDIUM_AGREEMENT_THRESHOLD
-        ):
+        elif agreement_score >= cls.MEDIUM_AGREEMENT_THRESHOLD:
             status = "medium_agreement"
 
         else:
@@ -203,68 +147,39 @@ class SourceTriangulator:
 
         return {
             "status": status,
-            "agreement_score": (
-                agreement_score
-            ),
-            "conflict_score": (
-                conflict_score
-            ),
-            "trust_score": (
-                trust_score
-            ),
+            "agreement_score": (agreement_score),
+            "conflict_score": (conflict_score),
+            "trust_score": (trust_score),
             "agreement_measurable": True,
             "total_chunks": total_chunks,
             "total_sources": unique_sources,
-            "unique_sources": (
-                unique_sources
-            ),
-            "duplicate_sources": (
-                duplicate_sources
-            ),
-            "source_diversity_score": (
-                diversity_score
-            ),
-            "agreement_pairs": (
-                agreement_pairs
-            ),
+            "unique_sources": (unique_sources),
+            "duplicate_sources": (duplicate_sources),
+            "source_diversity_score": (diversity_score),
+            "agreement_pairs": (agreement_pairs),
             "conflicting_pairs": 0,
             "unrelated_pairs": unrelated_pairs,
-            "pairwise_analysis": (
-                pair_results
-            )
+            "pairwise_analysis": (pair_results),
         }
 
     @classmethod
-    def _extract_claims(
-        cls,
-        text: str
-    ) -> List[str]:
+    def _extract_claims(cls, text: str) -> List[str]:
         """Extract meaningful claims."""
 
-        sentences = re.split(
-            r"[.!?]",
-            text
-        )
+        sentences = re.split(r"[.!?]", text)
 
         claims = []
 
         for sentence in sentences:
             sentence = sentence.strip()
 
-            if (
-                len(sentence)
-                >= cls.MIN_CLAIM_LENGTH
-            ):
+            if len(sentence) >= cls.MIN_CLAIM_LENGTH:
                 claims.append(sentence)
 
         return claims
 
     @classmethod
-    def _calculate_similarity(
-        cls,
-        claims_a: List[str],
-        claims_b: List[str]
-    ) -> float:
+    def _calculate_similarity(cls, claims_a: List[str], claims_b: List[str]) -> float:
         """Calculate semantic similarity using embeddings."""
 
         if not claims_a or not claims_b:
@@ -274,23 +189,17 @@ class SourceTriangulator:
         text_b = " ".join(claims_b)
 
         embedding_a = (
-            get_embedding_model()
-            .generate_embedding_numpy(text_a)
-            .reshape(1, -1)
+            get_embedding_model().generate_embedding_numpy(text_a).reshape(1, -1)
         )
 
         embedding_b = (
-            get_embedding_model()
-            .generate_embedding_numpy(text_b)
-            .reshape(1, -1)
+            get_embedding_model().generate_embedding_numpy(text_b).reshape(1, -1)
         )
 
-        similarity = cosine_similarity(
-            embedding_a,
-            embedding_b
-        )[0][0]
+        similarity = cosine_similarity(embedding_a, embedding_b)[0][0]
 
         return round(float(similarity), 2)
+
     @staticmethod
     def _empty_result() -> Dict[str, Any]:
         """Standard empty-source result."""
@@ -308,13 +217,11 @@ class SourceTriangulator:
             "source_diversity_score": 0.0,
             "agreement_pairs": 0,
             "conflicting_pairs": 0,
-            "pairwise_analysis": []
+            "pairwise_analysis": [],
         }
 
     @staticmethod
-    def _single_source_result(
-        total_chunks: int
-    ) -> Dict[str, Any]:
+    def _single_source_result(total_chunks: int) -> Dict[str, Any]:
         """
         Result when every retrieved chunk comes from one document.
 
@@ -334,19 +241,15 @@ class SourceTriangulator:
             "total_sources": 1,
             "unique_sources": 1,
             "duplicate_sources": 0,
-            "source_diversity_score": round(
-                1 / max(total_chunks, 1), 2
-            ),
+            "source_diversity_score": round(1 / max(total_chunks, 1), 2),
             "agreement_pairs": 0,
             "conflicting_pairs": 0,
-            "pairwise_analysis": []
+            "pairwise_analysis": [],
         }
 
     @staticmethod
     def _unrelated_sources_result(
-        total_chunks: int,
-        unique_sources: int,
-        pair_results: List[Dict[str, Any]]
+        total_chunks: int, unique_sources: int, pair_results: List[Dict[str, Any]]
     ) -> Dict[str, Any]:
         """
         Result when the retrieved documents are about different
@@ -364,11 +267,9 @@ class SourceTriangulator:
             "total_sources": unique_sources,
             "unique_sources": unique_sources,
             "duplicate_sources": 0,
-            "source_diversity_score": round(
-                unique_sources / max(total_chunks, 1), 2
-            ),
+            "source_diversity_score": round(unique_sources / max(total_chunks, 1), 2),
             "agreement_pairs": 0,
             "conflicting_pairs": 0,
             "unrelated_pairs": len(pair_results),
-            "pairwise_analysis": pair_results
+            "pairwise_analysis": pair_results,
         }

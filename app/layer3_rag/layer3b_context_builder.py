@@ -13,8 +13,7 @@ class ContextBuilder:
 
     @staticmethod
     def build_context(
-        retrieved_results: List[Dict],
-        max_context_chars: int = 4000
+        retrieved_results: List[Dict], max_context_chars: int = 4000
     ) -> str:
         """
         Build the LLM context from retrieval results.
@@ -24,9 +23,7 @@ class ContextBuilder:
         """
 
         if not retrieved_results:
-            return (
-                "No relevant context found."
-            )
+            return "No relevant context found."
 
         # Deduplicate in ranking order, so the best chunks come first.
         seen_documents = set()
@@ -34,35 +31,24 @@ class ContextBuilder:
         unique_documents = []
 
         for result in retrieved_results:
-            document = result.get(
-                "document",
-                ""
-            ).strip()
+            document = result.get("document", "").strip()
 
-            if (
-                document
-                and document not in seen_documents
-            ):
+            if document and document not in seen_documents:
                 seen_documents.add(document)
 
-                unique_documents.append({
-                    "document": document,
-                    "metadata": result.get(
-                        "metadata"
-                    ),
-                    "score": result.get(
-                        "score"
-                    )
-                })
+                unique_documents.append(
+                    {
+                        "document": document,
+                        "metadata": result.get("metadata"),
+                        "score": result.get("score"),
+                    }
+                )
 
         context_parts = []
 
         current_size = 0
 
-        for index, item in enumerate(
-            unique_documents,
-            start=1
-        ):
+        for index, item in enumerate(unique_documents, start=1):
             document = item["document"]
 
             metadata = item["metadata"]
@@ -70,38 +56,19 @@ class ContextBuilder:
             metadata_text = ""
 
             if metadata:
-                source = metadata.get(
-                    "source",
-                    "unknown"
-                )
+                source = metadata.get("source", "unknown")
 
-                metadata_text = (
-                    f"[Source: {source}]\n"
-                )
+                metadata_text = f"[Source: {source}]\n"
 
-            formatted_block = (
-                f"Document {index}:\n"
-                f"{metadata_text}"
-                f"{document}"
-            )
+            formatted_block = f"Document {index}:\n" f"{metadata_text}" f"{document}"
 
-            if (
-                current_size
-                + len(formatted_block)
-                > max_context_chars
-            ):
+            if current_size + len(formatted_block) > max_context_chars:
                 break
 
-            context_parts.append(
-                formatted_block
-            )
+            context_parts.append(formatted_block)
 
-            current_size += len(
-                formatted_block
-            )
+            current_size += len(formatted_block)
 
-        final_context = "\n\n".join(
-            context_parts
-        )
+        final_context = "\n\n".join(context_parts)
 
         return final_context

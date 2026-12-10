@@ -23,13 +23,7 @@ class InputValidator:
 
     MAX_QUERY_LENGTH = 1000
 
-    ALLOWED_MODES = [
-        "strict",
-        "hard",
-        "balanced",
-        "soft",
-        "permissive"
-    ]
+    ALLOWED_MODES = ["strict", "hard", "balanced", "soft", "permissive"]
 
     @classmethod
     def validate_query(cls, query: str) -> str:
@@ -42,19 +36,12 @@ class InputValidator:
         if not query:
             raise HTTPException(
                 status_code=400,
-                detail={
-                    "status": "error",
-                    "message": "Query cannot be empty."
-                }
+                detail={"status": "error", "message": "Query cannot be empty."},
             )
 
         cleaned_query = query.strip()
 
-        cleaned_query = re.sub(
-            r"\s+",
-            " ",
-            cleaned_query
-        )
+        cleaned_query = re.sub(r"\s+", " ", cleaned_query)
 
         if len(cleaned_query) < cls.MIN_QUERY_LENGTH:
             raise HTTPException(
@@ -62,10 +49,9 @@ class InputValidator:
                 detail={
                     "status": "error",
                     "message": (
-                        f"Query must be at least "
-                        f"{cls.MIN_QUERY_LENGTH} characters."
-                    )
-                }
+                        f"Query must be at least " f"{cls.MIN_QUERY_LENGTH} characters."
+                    ),
+                },
             )
 
         if len(cleaned_query) > cls.MAX_QUERY_LENGTH:
@@ -74,19 +60,15 @@ class InputValidator:
                 detail={
                     "status": "error",
                     "message": (
-                        f"Query exceeds "
-                        f"{cls.MAX_QUERY_LENGTH} characters."
-                    )
-                }
+                        f"Query exceeds " f"{cls.MAX_QUERY_LENGTH} characters."
+                    ),
+                },
             )
 
         return cleaned_query
 
     @classmethod
-    def validate_verification_mode(
-        cls,
-        mode: str
-    ) -> str:
+    def validate_verification_mode(cls, mode: str) -> str:
         """
         Return the mode lower-cased; a missing mode defaults to "hard".
 
@@ -104,10 +86,9 @@ class InputValidator:
                 detail={
                     "status": "error",
                     "message": (
-                        "verification_mode must be one of "
-                        f"{cls.ALLOWED_MODES}"
-                    )
-                }
+                        "verification_mode must be one of " f"{cls.ALLOWED_MODES}"
+                    ),
+                },
             )
 
         return mode

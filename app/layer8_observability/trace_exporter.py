@@ -22,50 +22,25 @@ class TraceExporter:
     def _ensure_export_directory(cls):
         """Create export directory if needed."""
 
-        os.makedirs(
-            cls.EXPORT_PATH,
-            exist_ok=True
-        )
+        os.makedirs(cls.EXPORT_PATH, exist_ok=True)
 
     @classmethod
-    def export_trace(
-        cls,
-        query_id: str,
-        trace_data: Dict
-    ) -> str:
+    def export_trace(cls, query_id: str, trace_data: Dict) -> str:
         """Write `trace_data` to the trace file and return its path."""
 
         cls._ensure_export_directory()
 
         trace_data["trace_metadata"] = {
-            "exported_at":
-                datetime.now().isoformat(),
-            "trace_version":
-                "1.0",
-            "system":
-                "Auto-Analyst"
+            "exported_at": datetime.now().isoformat(),
+            "trace_version": "1.0",
+            "system": "Auto-Analyst",
         }
 
-        file_path = os.path.join(
-            cls.EXPORT_PATH,
-            f"{query_id}_trace.json"
-        )
+        file_path = os.path.join(cls.EXPORT_PATH, f"{query_id}_trace.json")
 
-        with open(
-            file_path,
-            "w",
-            encoding="utf-8"
-        ) as file:
-            json.dump(
-                trace_data,
-                file,
-                indent=4,
-                ensure_ascii=False
-            )
+        with open(file_path, "w", encoding="utf-8") as file:
+            json.dump(trace_data, file, indent=4, ensure_ascii=False)
 
-        logger.info(
-            "Trace exported: %s",
-            file_path
-        )
+        logger.info("Trace exported: %s", file_path)
 
         return file_path

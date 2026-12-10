@@ -8,17 +8,21 @@ VERIFICATION = {"verification_score": 0.6, "verification_passed": True}
 HALLUCINATION = {"hallucination_ratio": 0.0, "severity": "low"}
 STRATEGY = {"passed": True, "status": "approved"}
 
-REFUND_A = "Refunds are issued within 14 days of the return being received by the warehouse."
+REFUND_A = (
+    "Refunds are issued within 14 days of the return being received by the warehouse."
+)
 REFUND_B = "The warehouse issues refunds within 14 days of receiving the returned item."
 SHIPPING = "Standard shipping takes five business days and is free above fifty dollars."
 
 
 def test_chunks_of_one_file_are_one_source():
-    result = SourceTriangulator.triangulate([
-        {"text": REFUND_A, "source": "policy.pdf"},
-        {"text": REFUND_B, "source": "policy.pdf"},
-        {"text": SHIPPING, "source": "policy.pdf"},
-    ])
+    result = SourceTriangulator.triangulate(
+        [
+            {"text": REFUND_A, "source": "policy.pdf"},
+            {"text": REFUND_B, "source": "policy.pdf"},
+            {"text": SHIPPING, "source": "policy.pdf"},
+        ]
+    )
 
     assert result["status"] == "single_source"
     assert result["unique_sources"] == 1
@@ -29,10 +33,12 @@ def test_chunks_of_one_file_are_one_source():
 
 
 def test_two_files_are_compared():
-    result = SourceTriangulator.triangulate([
-        {"text": REFUND_A, "source": "policy.pdf"},
-        {"text": REFUND_B, "source": "faq.txt"},
-    ])
+    result = SourceTriangulator.triangulate(
+        [
+            {"text": REFUND_A, "source": "policy.pdf"},
+            {"text": REFUND_B, "source": "faq.txt"},
+        ]
+    )
 
     assert result["agreement_measurable"] is True
     assert result["unique_sources"] == 2
@@ -62,9 +68,7 @@ def test_unmeasured_components_are_left_out_of_confidence():
     expected = (0.8 * 0.25 + 0.6 * 0.25 + 1.0 * 0.15 + 1.0 * 0.10) / 0.75
 
     assert result["confidence_score"] == round(expected, 2)
-    assert set(result["excluded_components"]) == {
-        "source_agreement", "retrieval_score"
-    }
+    assert set(result["excluded_components"]) == {"source_agreement", "retrieval_score"}
 
 
 def test_retrieval_similarity_feeds_confidence():
@@ -130,18 +134,25 @@ def test_partially_verified_claims_count_in_hallucination_ratio():
         response="Refunds take two weeks. They go to the original card. Unused items only.",
         verified_claims=[],
         unverified_claims=["Unused items only"],
-        partially_verified_claims=["Refunds take two weeks", "They go to the original card"],
+        partially_verified_claims=[
+            "Refunds take two weeks",
+            "They go to the original card",
+        ],
     )
 
     assert result["hallucination_ratio"] == 0.33
 
 
 def test_unrelated_documents_are_not_reported_as_conflict():
-    result = SourceTriangulator.triangulate([
-        {"text": REFUND_A, "source": "policy.pdf"},
-        {"text": "Photosynthesis converts sunlight, water and carbon dioxide into glucose.",
-         "source": "biology.pdf"},
-    ])
+    result = SourceTriangulator.triangulate(
+        [
+            {"text": REFUND_A, "source": "policy.pdf"},
+            {
+                "text": "Photosynthesis converts sunlight, water and carbon dioxide into glucose.",
+                "source": "biology.pdf",
+            },
+        ]
+    )
 
     assert result["status"] == "unrelated_sources"
     assert result["agreement_measurable"] is False

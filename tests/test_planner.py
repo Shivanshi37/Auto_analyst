@@ -7,32 +7,38 @@ from app.layer3_rag.layer3a_retriever import Retriever
 from tests.conftest import FakeLLM
 
 
-@pytest.mark.parametrize("query", [
-    "ok now give me summary of this research paper and what it finds out",
-    "just tell me what was in the pdf",
-    "Summarize the document",
-    "What is this paper about?",
-    "What are the main findings?",
-    "tl;dr",
-    "if i want to read this research paper on the perspective of the i am giving "
-    "an interview what points and what things i should learn and read carefully "
-    "in this reasearch paper",
-    "what should I study from my pdf for the exam",
-    "important topics in the uploaded document",
-])
+@pytest.mark.parametrize(
+    "query",
+    [
+        "ok now give me summary of this research paper and what it finds out",
+        "just tell me what was in the pdf",
+        "Summarize the document",
+        "What is this paper about?",
+        "What are the main findings?",
+        "tl;dr",
+        "if i want to read this research paper on the perspective of the i am giving "
+        "an interview what points and what things i should learn and read carefully "
+        "in this reasearch paper",
+        "what should I study from my pdf for the exam",
+        "important topics in the uploaded document",
+    ],
+)
 def test_whole_document_questions_use_overview_retrieval(query):
     plan = PlannerAgent.generate_plan(query)
 
     assert plan["retrieval_strategy"] == PlannerAgent.DOCUMENT_OVERVIEW
 
 
-@pytest.mark.parametrize("query", [
-    "How long do refunds take?",
-    "What is retrieval-augmented generation?",
-    "Compare express and standard shipping",
-    "What block size does this paper use for the Higgs experiment?",
-    "What are the important points about refunds?",
-])
+@pytest.mark.parametrize(
+    "query",
+    [
+        "How long do refunds take?",
+        "What is retrieval-augmented generation?",
+        "Compare express and standard shipping",
+        "What block size does this paper use for the Higgs experiment?",
+        "What are the important points about refunds?",
+    ],
+)
 def test_fact_questions_use_passage_search(query):
     plan = PlannerAgent.generate_plan(query)
 
@@ -40,7 +46,10 @@ def test_fact_questions_use_passage_search(query):
 
 
 def make_chunks(count):
-    return [{"document": f"chunk {n}", "metadata": {"chunk_number": n}} for n in range(count)]
+    return [
+        {"document": f"chunk {n}", "metadata": {"chunk_number": n}}
+        for n in range(count)
+    ]
 
 
 def test_sampling_covers_start_middle_and_end():
@@ -80,6 +89,7 @@ OTHER = "Refunds are issued within 14 days. Shipping takes five business days."
 def test_summary_request_uses_the_latest_upload(ingest, monkeypatch):
     # Small chunks so the paper spans many of them.
     from app.service.document_ingestion import DocumentIngestionService
+
     monkeypatch.setattr(DocumentIngestionService, "CHUNK_SIZE", 150)
     monkeypatch.setattr(DocumentIngestionService, "CHUNK_OVERLAP", 0)
 
@@ -91,7 +101,9 @@ def test_summary_request_uses_the_latest_upload(ingest, monkeypatch):
         ["Section 0 explains finding number 0 of the campus game study in detail."]
     )
 
-    result = orchestrator.execute("give me a summary of this paper", verification_mode="soft")
+    result = orchestrator.execute(
+        "give me a summary of this paper", verification_mode="soft"
+    )
 
     sources = result["retrieved_sources"]
 

@@ -7,10 +7,7 @@ a fixed sentence to reply with when the context has no answer.
 
 from typing import Dict, List, Optional
 
-from app.llm.llm_factory import (
-    LLMError,
-    LLMFactory
-)
+from app.llm.llm_factory import LLMError, LLMFactory
 
 
 class Generator:
@@ -23,15 +20,10 @@ class Generator:
     MAX_HISTORY_CHARS = 2000
 
     INSUFFICIENT_CONTEXT_MESSAGE = (
-        "I could not find sufficient information "
-        "in the retrieved documents."
+        "I could not find sufficient information " "in the retrieved documents."
     )
 
-    def __init__(
-        self,
-        provider: str = "groq",
-        temperature: float = 0.1
-    ):
+    def __init__(self, provider: str = "groq", temperature: float = 0.1):
         """
         Create the LLM client.
 
@@ -40,14 +32,9 @@ class Generator:
 
         self.temperature = temperature
 
-        self.llm_client = (
-            LLMFactory.get_client(provider)
-        )
+        self.llm_client = LLMFactory.get_client(provider)
 
-    def _sanitize_context(
-        self,
-        context: str
-    ) -> str:
+    def _sanitize_context(self, context: str) -> str:
         """Clean and truncate context."""
 
         if not context:
@@ -55,22 +42,14 @@ class Generator:
 
         context = context.strip()
 
-        context = " ".join(
-            context.split()
-        )
+        context = " ".join(context.split())
 
         if len(context) > self.MAX_CONTEXT_CHARS:
-            context = context[
-                : self.MAX_CONTEXT_CHARS
-            ]
+            context = context[: self.MAX_CONTEXT_CHARS]
 
         return context
 
-    def _build_prompt(
-        self,
-        query: str,
-        context: str
-    ) -> str:
+    def _build_prompt(self, query: str, context: str) -> str:
         return f"""
     You are an expert AI research assistant.
 
@@ -135,7 +114,7 @@ class Generator:
         self,
         query: str,
         context: Optional[str],
-        history: Optional[List[Dict[str, str]]] = None
+        history: Optional[List[Dict[str, str]]] = None,
     ) -> str:
         """
         Generate a grounded response.
@@ -170,39 +149,34 @@ class Generator:
                     "and answer the user's question in your own words. "
                     "Do not copy long passages from the context. "
                     "Use only the retrieved context as the source of information."
-                )
+                ),
             }
         ]
 
         # Earlier turns let the model resolve follow-ups such as
         # "explain the second point". Only user/assistant roles are
         # forwarded so a client cannot inject a system message.
-        for message in (history or [])[-self.MAX_HISTORY_MESSAGES:]:
+        for message in (history or [])[-self.MAX_HISTORY_MESSAGES :]:
             role = message.get("role")
             content = (message.get("content") or "").strip()
 
             if role in ("user", "assistant") and content:
-                messages.append({
-                    "role": role,
-                    "content": content[:self.MAX_HISTORY_CHARS]
-                })
+                messages.append(
+                    {"role": role, "content": content[: self.MAX_HISTORY_CHARS]}
+                )
 
-        messages.append({
-            "role": "user",
-            "content": self._build_prompt(
-                query=query,
-                context=clean_context
-            )
-        })
+        messages.append(
+            {
+                "role": "user",
+                "content": self._build_prompt(query=query, context=clean_context),
+            }
+        )
 
         response = self.llm_client.generate(
-            messages=messages,
-            temperature=self.temperature
+            messages=messages, temperature=self.temperature
         )
 
         if not response or not response.strip():
-            raise LLMError(
-                "LLM provider returned an empty response."
-            )
+            raise LLMError("LLM provider returned an empty response.")
 
         return response.strip()

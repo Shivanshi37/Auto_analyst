@@ -127,8 +127,9 @@ def rank_chunks(search, question, similarity_row, chunks, bm25, reranker):
     return [candidates[i] for i in np.argsort(-np.array(scores))][:10]
 
 
-def evaluate(chunks, vectors, items, question_vectors, search="vector",
-             bm25=None, reranker=None):
+def evaluate(
+    chunks, vectors, items, question_vectors, search="vector", bm25=None, reranker=None
+):
     """Rank chunks for every question and collect the metrics."""
 
     similarity = question_vectors @ vectors.T
@@ -141,9 +142,7 @@ def evaluate(chunks, vectors, items, question_vectors, search="vector",
 
     for row, item in enumerate(items):
 
-        order = rank_chunks(
-            search, item["q"], similarity[row], chunks, bm25, reranker
-        )
+        order = rank_chunks(search, item["q"], similarity[row], chunks, bm25, reranker)
 
         rank = None
 
@@ -155,10 +154,7 @@ def evaluate(chunks, vectors, items, question_vectors, search="vector",
 
         ranks.append(rank)
 
-        if any(
-            Retriever._looks_like_references(chunks[index])
-            for index in order[:3]
-        ):
+        if any(Retriever._looks_like_references(chunks[index]) for index in order[:3]):
             references_in_top3 += 1
 
     total = len(items)
@@ -181,9 +177,7 @@ def evaluate(chunks, vectors, items, question_vectors, search="vector",
 
 def main():
     data = json.loads(
-        (ROOT / "eval" / "retrieval_questions.json").read_text(
-            encoding="utf-8"
-        )
+        (ROOT / "eval" / "retrieval_questions.json").read_text(encoding="utf-8")
     )
 
     items = data["answerable"]
@@ -249,8 +243,13 @@ def main():
     for search in ("vector", "bm25", "hybrid", "hybrid + rerank"):
 
         searches[search] = evaluate(
-            chunks, vectors, items, question_vectors,
-            search=search, bm25=bm25, reranker=reranker,
+            chunks,
+            vectors,
+            items,
+            question_vectors,
+            search=search,
+            bm25=bm25,
+            reranker=reranker,
         )
 
         r = searches[search]
@@ -274,9 +273,7 @@ def main():
         if not rank or rank > 3:
             print(f"  rank {rank or '>10':<4} [{item['doc'][:5]}] {item['q']}")
 
-    unanswerable_top1 = (
-        unanswerable_vectors @ result["vectors"].T
-    ).max(axis=1)
+    unanswerable_top1 = (unanswerable_vectors @ result["vectors"].T).max(axis=1)
 
     print(
         "\nSimilarity of the best chunk: "
@@ -325,14 +322,16 @@ def evaluate_application(data):
 
         results = retriever.retrieve(item["q"], top_k=5)
 
-        ranks.append(next(
-            (
-                position
-                for position, result in enumerate(results, start=1)
-                if item["gold"] in normalise(result["document"])
-            ),
-            None,
-        ))
+        ranks.append(
+            next(
+                (
+                    position
+                    for position, result in enumerate(results, start=1)
+                    if item["gold"] in normalise(result["document"])
+                ),
+                None,
+            )
+        )
 
     milliseconds = (time.time() - started) / len(items) * 1000
 
@@ -372,10 +371,10 @@ def evaluate_application(data):
 if __name__ == "__main__":
 
     if "--app" in sys.argv:
-        evaluate_application(json.loads(
-            (ROOT / "eval" / "retrieval_questions.json").read_text(
-                encoding="utf-8"
+        evaluate_application(
+            json.loads(
+                (ROOT / "eval" / "retrieval_questions.json").read_text(encoding="utf-8")
             )
-        ))
+        )
     else:
         main()

@@ -46,146 +46,95 @@ class BaseLLMClient(ABC):
         self,
         messages: List[Dict[str, str]],
         temperature: float = 0.1,
-        max_tokens: int = 1024
+        max_tokens: int = 1024,
     ) -> str:
         pass
 
 
 class OpenAIClient(BaseLLMClient):
     def __init__(self):
-        self.client = OpenAI(
-            api_key=os.getenv(
-                "OPENAI_API_KEY"
-            )
-        )
+        self.client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
 
-        self.model = os.getenv(
-            "OPENAI_MODEL",
-            "gpt-4o-mini"
-        )
+        self.model = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
 
     def generate(
         self,
         messages: List[Dict[str, str]],
         temperature: float = 0.1,
-        max_tokens: int = 1024
+        max_tokens: int = 1024,
     ) -> str:
-        response = (
-            self.client.chat.completions.create(
-                model=self.model,
-                messages=messages,
-                temperature=temperature,
-                max_tokens=max_tokens
-            )
+        response = self.client.chat.completions.create(
+            model=self.model,
+            messages=messages,
+            temperature=temperature,
+            max_tokens=max_tokens,
         )
 
-        return (
-            response
-            .choices[0]
-            .message
-            .content
-            .strip()
-        )
+        return response.choices[0].message.content.strip()
 
 
 class GroqClient(BaseLLMClient):
     def __init__(self):
-        self.client = Groq(
-            api_key=os.getenv(
-                "GROQ_API_KEY"
-            )
-        )
+        self.client = Groq(api_key=os.getenv("GROQ_API_KEY"))
 
-        self.model = os.getenv(
-            "GROQ_MODEL",
-            "openai/gpt-oss-120b"
-        )
+        self.model = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
 
     def generate(
         self,
         messages: List[Dict[str, str]],
         temperature: float = 0.1,
-        max_tokens: int = 1024
+        max_tokens: int = 1024,
     ) -> str:
-        response = (
-            self.client.chat.completions.create(
-                model=self.model,
-                messages=messages,
-                temperature=temperature,
-                max_tokens=max_tokens
-            )
+        response = self.client.chat.completions.create(
+            model=self.model,
+            messages=messages,
+            temperature=temperature,
+            max_tokens=max_tokens,
         )
 
-        return (
-            response
-            .choices[0]
-            .message
-            .content
-            .strip()
-        )
+        return response.choices[0].message.content.strip()
 
 
 class TogetherClient(BaseLLMClient):
     def __init__(self):
-        self.api_key = os.getenv(
-            "TOGETHER_API_KEY"
-        )
+        self.api_key = os.getenv("TOGETHER_API_KEY")
 
-        self.url = (
-            "https://api.together.xyz/v1/chat/completions"
-        )
+        self.url = "https://api.together.xyz/v1/chat/completions"
 
-        self.model = os.getenv(
-            "TOGETHER_MODEL",
-            "meta-llama/Llama-3-70b-chat-hf"
-        )
+        self.model = os.getenv("TOGETHER_MODEL", "meta-llama/Llama-3-70b-chat-hf")
 
     def generate(
         self,
         messages: List[Dict[str, str]],
         temperature: float = 0.1,
-        max_tokens: int = 1024
+        max_tokens: int = 1024,
     ) -> str:
         headers = {
-            "Authorization": (
-                f"Bearer {self.api_key}"
-            ),
-            "Content-Type": "application/json"
+            "Authorization": (f"Bearer {self.api_key}"),
+            "Content-Type": "application/json",
         }
 
         payload = {
             "model": self.model,
             "messages": messages,
             "temperature": temperature,
-            "max_tokens": max_tokens
+            "max_tokens": max_tokens,
         }
 
-        response = requests.post(
-            self.url,
-            headers=headers,
-            json=payload,
-            timeout=60
-        )
+        response = requests.post(self.url, headers=headers, json=payload, timeout=60)
 
         response.raise_for_status()
 
         data = response.json()
 
-        return (
-            data["choices"][0]
-            ["message"]["content"]
-            .strip()
-        )
+        return data["choices"][0]["message"]["content"].strip()
 
 
 class RetryLLMWrapper(BaseLLMClient):
     """Adds retry capability."""
 
     def __init__(
-        self,
-        client: BaseLLMClient,
-        max_retries: int = 3,
-        backoff_seconds: float = 1.0
+        self, client: BaseLLMClient, max_retries: int = 3, backoff_seconds: float = 1.0
     ):
         self.client = client
         self.max_retries = max_retries
@@ -195,18 +144,14 @@ class RetryLLMWrapper(BaseLLMClient):
         self,
         messages: List[Dict[str, str]],
         temperature: float = 0.1,
-        max_tokens: int = 1024
+        max_tokens: int = 1024,
     ) -> str:
         last_error = None
 
-        for attempt in range(
-            self.max_retries
-        ):
+        for attempt in range(self.max_retries):
             try:
                 return self.client.generate(
-                    messages=messages,
-                    temperature=temperature,
-                    max_tokens=max_tokens
+                    messages=messages, temperature=temperature, max_tokens=max_tokens
                 )
 
             except Exception as e:
@@ -216,15 +161,11 @@ class RetryLLMWrapper(BaseLLMClient):
                     "LLM call failed (attempt %s/%s): %s",
                     attempt + 1,
                     self.max_retries,
-                    e
+                    e,
                 )
 
-                status_code = getattr(
-                    e, "status_code", None
-                ) or getattr(
-                    getattr(e, "response", None),
-                    "status_code",
-                    None
+                status_code = getattr(e, "status_code", None) or getattr(
+                    getattr(e, "response", None), "status_code", None
                 )
 
                 if status_code in NON_RETRYABLE_STATUS:
@@ -232,51 +173,29 @@ class RetryLLMWrapper(BaseLLMClient):
 
                 if attempt < self.max_retries - 1:
                     # Exponential backoff: 1s, 2s, 4s...
-                    time.sleep(
-                        self.backoff_seconds * (2 ** attempt)
-                    )
+                    time.sleep(self.backoff_seconds * (2**attempt))
 
-        raise LLMError(
-            f"LLM provider failed: {last_error}"
-        ) from last_error
+        raise LLMError(f"LLM provider failed: {last_error}") from last_error
 
 
 class LLMFactory:
     """Factory for creating LLM clients."""
 
-    PROVIDERS = {
-        "openai": OpenAIClient,
-        "groq": GroqClient,
-        "together": TogetherClient
-    }
+    PROVIDERS = {"openai": OpenAIClient, "groq": GroqClient, "together": TogetherClient}
 
     @staticmethod
-    def get_client(
-        provider: str
-    ) -> BaseLLMClient:
+    def get_client(provider: str) -> BaseLLMClient:
         """Return configured LLM client."""
 
         provider = provider.lower()
 
-        if provider not in (
-            LLMFactory.PROVIDERS
-        ):
-            raise ValueError(
-                f"Unsupported provider: "
-                f"{provider}"
-            )
+        if provider not in (LLMFactory.PROVIDERS):
+            raise ValueError(f"Unsupported provider: " f"{provider}")
 
-        client_class = (
-            LLMFactory.PROVIDERS[
-                provider
-            ]
-        )
+        client_class = LLMFactory.PROVIDERS[provider]
 
         client = client_class()
 
-        client = RetryLLMWrapper(
-            client=client,
-            max_retries=3
-        )
+        client = RetryLLMWrapper(client=client, max_retries=3)
 
         return client

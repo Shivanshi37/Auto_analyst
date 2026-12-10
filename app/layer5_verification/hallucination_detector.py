@@ -25,7 +25,7 @@ class HallucinationDetector:
         "everyone knows",
         "without exception",
         "completely safe",
-        "fully accurate"
+        "fully accurate",
     ]
 
     SPECULATIVE_KEYWORDS = [
@@ -36,7 +36,7 @@ class HallucinationDetector:
         "perhaps",
         "could",
         "appears to",
-        "seems to"
+        "seems to",
     ]
 
     HALLUCINATION_PATTERNS = [
@@ -46,14 +46,14 @@ class HallucinationDetector:
         "widely accepted",
         "commonly known",
         "it is believed",
-        "most researchers agree"
+        "most researchers agree",
     ]
 
     FAKE_CITATION_PATTERNS = [
         r"\[\d+\]",
         r"\(source.*?\)",
         r"according to .* study",
-        r"published research"
+        r"published research",
     ]
 
     HIGH_RISK_THRESHOLD = 0.7
@@ -66,7 +66,7 @@ class HallucinationDetector:
         response: str,
         verified_claims: List[str],
         unverified_claims: List[str],
-        partially_verified_claims: List[str] = None
+        partially_verified_claims: List[str] = None,
     ) -> Dict[str, Any]:
         """
         Estimate how much of the response is unsupported.
@@ -84,165 +84,86 @@ class HallucinationDetector:
 
         certainty_hits = []
 
-        for keyword in (
-            cls.HIGH_RISK_KEYWORDS
-        ):
+        for keyword in cls.HIGH_RISK_KEYWORDS:
             if keyword in response_lower:
-                certainty_hits.append(
-                    keyword
-                )
+                certainty_hits.append(keyword)
 
                 risky_patterns.append(
-                    (
-                        "High-certainty "
-                        f"language detected: "
-                        f"'{keyword}'"
-                    )
+                    ("High-certainty " f"language detected: " f"'{keyword}'")
                 )
 
         speculative_hits = []
 
-        for keyword in (
-            cls.SPECULATIVE_KEYWORDS
-        ):
+        for keyword in cls.SPECULATIVE_KEYWORDS:
             if keyword in response_lower:
-                speculative_hits.append(
-                    keyword
-                )
+                speculative_hits.append(keyword)
 
         hallucination_hits = []
 
-        for pattern in (
-            cls.HALLUCINATION_PATTERNS
-        ):
+        for pattern in cls.HALLUCINATION_PATTERNS:
             if pattern in response_lower:
-                hallucination_hits.append(
-                    pattern
-                )
+                hallucination_hits.append(pattern)
 
                 risky_patterns.append(
-                    (
-                        "Potential unsupported "
-                        f"authority claim: "
-                        f"'{pattern}'"
-                    )
+                    ("Potential unsupported " f"authority claim: " f"'{pattern}'")
                 )
 
-        suspicious_numbers = (
-            cls._detect_suspicious_statistics(
-                response
-            )
-        )
+        suspicious_numbers = cls._detect_suspicious_statistics(response)
 
         if suspicious_numbers:
-            risky_patterns.append(
-                (
-                    "Potentially fabricated "
-                    "statistics detected."
-                )
-            )
+            risky_patterns.append(("Potentially fabricated " "statistics detected."))
 
-        fake_citation_hits = (
-            cls._detect_fake_citations(
-                response_lower
-            )
-        )
+        fake_citation_hits = cls._detect_fake_citations(response_lower)
 
         if fake_citation_hits:
-            risky_patterns.append(
-                (
-                    "Suspicious citation "
-                    "patterns detected."
-                )
-            )
+            risky_patterns.append(("Suspicious citation " "patterns detected."))
 
         # Partially verified claims count towards the total. Leaving
         # them out made the ratio 1.0 whenever no sentence was fully
         # verified, even if most were partially supported.
         total_claims = (
             len(verified_claims)
-            +
-            len(partially_verified_claims or [])
-            +
-            len(unverified_claims)
+            + len(partially_verified_claims or [])
+            + len(unverified_claims)
         )
 
         if total_claims == 0:
             hallucination_ratio = 1.0
 
         else:
-            hallucination_ratio = (
-                len(unverified_claims)
-                /
-                total_claims
-            )
+            hallucination_ratio = len(unverified_claims) / total_claims
 
-        hallucination_ratio = round(
-            hallucination_ratio,
-            2
-        )
+        hallucination_ratio = round(hallucination_ratio, 2)
 
-        severity = (
-            cls._classify_severity(
-                hallucination_ratio,
-                hallucination_hits,
-                certainty_hits,
-                fake_citation_hits
-            )
+        severity = cls._classify_severity(
+            hallucination_ratio, hallucination_hits, certainty_hits, fake_citation_hits
         )
 
         confidence_penalty = round(
             min(
                 (
-                    len(certainty_hits)
-                    * 0.1
-                    +
-                    len(hallucination_hits)
-                    * 0.15
-                    +
-                    len(fake_citation_hits)
-                    * 0.2
+                    len(certainty_hits) * 0.1
+                    + len(hallucination_hits) * 0.15
+                    + len(fake_citation_hits) * 0.2
                 ),
-                1.0
+                1.0,
             ),
-            2
+            2,
         )
 
         return {
-            "hallucination_detected": (
-                hallucination_ratio > 0
-            ),
-            "hallucination_ratio": (
-                hallucination_ratio
-            ),
+            "hallucination_detected": (hallucination_ratio > 0),
+            "hallucination_ratio": (hallucination_ratio),
             "severity": severity,
-            "confidence_penalty": (
-                confidence_penalty
-            ),
-            "verified_claims_count": (
-                len(verified_claims)
-            ),
-            "unverified_claims_count": (
-                len(unverified_claims)
-            ),
-            "speculative_language_detected": (
-                speculative_hits
-            ),
-            "certainty_language_detected": (
-                certainty_hits
-            ),
-            "hallucination_indicators": (
-                hallucination_hits
-            ),
-            "suspicious_statistics": (
-                suspicious_numbers
-            ),
-            "fake_citation_patterns": (
-                fake_citation_hits
-            ),
-            "risky_patterns": (
-                risky_patterns
-            )
+            "confidence_penalty": (confidence_penalty),
+            "verified_claims_count": (len(verified_claims)),
+            "unverified_claims_count": (len(unverified_claims)),
+            "speculative_language_detected": (speculative_hits),
+            "certainty_language_detected": (certainty_hits),
+            "hallucination_indicators": (hallucination_hits),
+            "suspicious_statistics": (suspicious_numbers),
+            "fake_citation_patterns": (fake_citation_hits),
+            "risky_patterns": (risky_patterns),
         }
 
     @classmethod
@@ -251,79 +172,46 @@ class HallucinationDetector:
         hallucination_ratio: float,
         hallucination_hits: List[str],
         certainty_hits: List[str],
-        fake_citation_hits: List[str]
+        fake_citation_hits: List[str],
     ) -> str:
         """Determine hallucination severity."""
 
         risk_score = (
             hallucination_ratio
-            +
-            (
-                len(hallucination_hits)
-                * 0.1
-            )
-            +
-            (
-                len(certainty_hits)
-                * 0.05
-            )
-            +
-            (
-                len(fake_citation_hits)
-                * 0.15
-            )
+            + (len(hallucination_hits) * 0.1)
+            + (len(certainty_hits) * 0.05)
+            + (len(fake_citation_hits) * 0.15)
         )
 
-        if (
-            risk_score
-            >= cls.HIGH_RISK_THRESHOLD
-        ):
+        if risk_score >= cls.HIGH_RISK_THRESHOLD:
             return "high"
 
-        elif (
-            risk_score
-            >= cls.MEDIUM_RISK_THRESHOLD
-        ):
+        elif risk_score >= cls.MEDIUM_RISK_THRESHOLD:
             return "medium"
 
         return "low"
 
     @staticmethod
-    def _detect_suspicious_statistics(
-        response: str
-    ) -> List[str]:
+    def _detect_suspicious_statistics(response: str) -> List[str]:
         """Return every percentage figure in the response."""
 
         suspicious_numbers = []
 
-        numbers = re.findall(
-            r"\d+(?:\.\d+)?%",
-            response
-        )
+        numbers = re.findall(r"\d+(?:\.\d+)?%", response)
 
         for number in numbers:
-            suspicious_numbers.append(
-                number
-            )
+            suspicious_numbers.append(number)
 
         return suspicious_numbers
 
     @classmethod
-    def _detect_fake_citations(
-        cls,
-        response_lower: str
-    ) -> List[str]:
+    def _detect_fake_citations(cls, response_lower: str) -> List[str]:
         """Detect suspicious citation patterns."""
 
         matches = []
 
-        for pattern in (
-            cls.FAKE_CITATION_PATTERNS
-        ):
-            findings = re.findall(
-                pattern,
-                response_lower
-            )
+        for pattern in cls.FAKE_CITATION_PATTERNS:
+            findings = re.findall(pattern, response_lower)
 
             matches.extend(findings)
 
@@ -340,7 +228,5 @@ class HallucinationDetector:
             "confidence_penalty": 1.0,
             "verified_claims_count": 0,
             "unverified_claims_count": 0,
-            "risky_patterns": [
-                "Empty response."
-            ]
+            "risky_patterns": ["Empty response."],
         }

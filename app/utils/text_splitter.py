@@ -13,11 +13,7 @@ from typing import List
 
 class TextSplitter:
     @staticmethod
-    def split_text(
-        text: str,
-        chunk_size: int = 1000,
-        overlap: int = 0
-    ) -> List[str]:
+    def split_text(text: str, chunk_size: int = 1000, overlap: int = 0) -> List[str]:
         """Split text into sentence-aligned chunks."""
 
         sentences = [
@@ -33,9 +29,7 @@ class TextSplitter:
         current_length = 0
 
         for sentence in sentences:
-            if current and (
-                current_length + len(sentence) > chunk_size
-            ):
+            if current and (current_length + len(sentence) > chunk_size):
                 chunks.append(" ".join(current).strip())
 
                 # Carry the tail of this chunk into the next one.

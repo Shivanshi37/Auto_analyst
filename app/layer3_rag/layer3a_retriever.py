@@ -20,17 +20,10 @@ import re
 
 from typing import List, Dict
 
-from app.layer3_rag.embeddings import (
-    get_embedding_model
-)
+from app.layer3_rag.embeddings import get_embedding_model
 
-from app.layer3_rag.keyword_search import (
-    BM25Index,
-    reciprocal_rank_fusion
-)
-from app.layer3_rag.vector_store import (
-    ChromaVectorStore
-)
+from app.layer3_rag.keyword_search import BM25Index, reciprocal_rank_fusion
+from app.layer3_rag.vector_store import ChromaVectorStore
 
 logger = logging.getLogger(__name__)
 
@@ -38,11 +31,7 @@ logger = logging.getLogger(__name__)
 class Retriever:
     """Hybrid (vector + keyword) retrieval over the indexed chunks."""
 
-    def __init__(
-        self,
-        embedding_model=None,
-        vector_store=None
-    ):
+    def __init__(self, embedding_model=None, vector_store=None):
         """
         Set up the retriever.
 
@@ -51,16 +40,10 @@ class Retriever:
         """
 
         self.embedding_model = (
-            embedding_model
-            if embedding_model
-            else get_embedding_model()
+            embedding_model if embedding_model else get_embedding_model()
         )
 
-        self.vector_store = (
-            vector_store
-            if vector_store
-            else ChromaVectorStore()
-        )
+        self.vector_store = vector_store if vector_store else ChromaVectorStore()
 
         # Keyword index, built on first use (see _keyword_search).
         self._keyword_signature = None
@@ -75,11 +58,7 @@ class Retriever:
     # Chunks taken from each ranking before the two are merged.
     CANDIDATES = 20
 
-    def retrieve(
-        self,
-        query: str,
-        top_k: int = 3
-    ) -> List[Dict]:
+    def retrieve(self, query: str, top_k: int = 3) -> List[Dict]:
         """
         Find the chunks most likely to answer a question.
 
@@ -98,19 +77,12 @@ class Retriever:
         """
 
         if not query or not query.strip():
-            raise ValueError(
-                "Query cannot be empty"
-            )
+            raise ValueError("Query cannot be empty")
 
-        query_embedding = (
-            self.embedding_model.generate_embedding(
-                query
-            )
-        )
+        query_embedding = self.embedding_model.generate_embedding(query)
 
         vector_hits = self.vector_store.search(
-            query_embedding=query_embedding,
-            top_k=self.CANDIDATES
+            query_embedding=query_embedding, top_k=self.CANDIDATES
         )
 
         if not vector_hits:
@@ -118,8 +90,7 @@ class Retriever:
 
         if vector_hits[0]["score"] < self.MIN_RELEVANCE:
             logger.info(
-                "No relevant chunk | best similarity=%s",
-                vector_hits[0]["score"]
+                "No relevant chunk | best similarity=%s", vector_hits[0]["score"]
             )
 
             return []
@@ -137,34 +108,22 @@ class Retriever:
         # Vector hits carry a score, so they take precedence.
         by_id.update({hit["id"]: hit for hit in vector_hits})
 
-        ranked_ids = reciprocal_rank_fusion([
-            [hit["id"] for hit in vector_hits],
-            [hit["id"] for hit in keyword_hits]
-        ])[:top_k]
+        ranked_ids = reciprocal_rank_fusion(
+            [[hit["id"] for hit in vector_hits], [hit["id"] for hit in keyword_hits]]
+        )[:top_k]
 
         results = [dict(by_id[chunk_id]) for chunk_id in ranked_ids]
 
-        unscored = [
-            result["id"]
-            for result in results
-            if result.get("score") is None
-        ]
+        unscored = [result["id"] for result in results if result.get("score") is None]
 
         if unscored:
-            scores = self.vector_store.similarities(
-                query_embedding,
-                unscored
-            )
+            scores = self.vector_store.similarities(query_embedding, unscored)
 
             for result in results:
                 if result.get("score") is None:
                     result["score"] = scores.get(result["id"])
 
-        logger.info(
-            "Retrieved %s chunks | top_k=%s",
-            len(results),
-            top_k
-        )
+        logger.info("Retrieved %s chunks | top_k=%s", len(results), top_k)
 
         return results
 
@@ -197,10 +156,7 @@ class Retriever:
 
         return [
             self._keyword_chunks[index]
-            for index in self._keyword_index.rank(
-                query,
-                self.CANDIDATES
-            )
+            for index in self._keyword_index.rank(query, self.CANDIDATES)
         ]
 
     # Below this similarity the question does not point at any
@@ -208,11 +164,7 @@ class Retriever:
     # recently uploaded one is used.
     MIN_TOPIC_SIMILARITY = 0.35
 
-    def retrieve_overview(
-        self,
-        query: str,
-        max_chunks: int = 8
-    ) -> List[Dict]:
+    def retrieve_overview(self, query: str, max_chunks: int = 8) -> List[Dict]:
         """
         Retrieve chunks spread across one whole document.
 
@@ -246,7 +198,7 @@ class Retriever:
             "Overview retrieval | source=%s | chunks=%s of %s",
             source,
             len(selected),
-            len(chunks)
+            len(chunks),
         )
 
         return selected
@@ -271,31 +223,19 @@ class Retriever:
 
         hits = self.retrieve(query, top_k=8)
 
-        best_score = max(
-            (hit.get("score") or 0.0 for hit in hits),
-            default=0.0
-        )
+        best_score = max((hit.get("score") or 0.0 for hit in hits), default=0.0)
 
         if best_score >= self.MIN_TOPIC_SIMILARITY:
             totals: Dict[str, float] = {}
 
             for hit in hits:
-                source = (
-                    (hit.get("metadata") or {})
-                    .get("source", "unknown")
-                )
+                source = (hit.get("metadata") or {}).get("source", "unknown")
 
-                totals[source] = (
-                    totals.get(source, 0.0)
-                    + (hit.get("score") or 0.0)
-                )
+                totals[source] = totals.get(source, 0.0) + (hit.get("score") or 0.0)
 
             return max(totals, key=totals.get)
 
-        return max(
-            sources,
-            key=lambda source: sources[source]["uploaded_at"]
-        )
+        return max(sources, key=lambda source: sources[source]["uploaded_at"])
 
     @staticmethod
     def _looks_like_references(text: str) -> bool:
@@ -306,17 +246,12 @@ class Retriever:
 
         numbered = len(re.findall(r"\[\d{1,3}\]\s+[A-Z]", text))
 
-        links = len(
-            re.findall(r"doi\.org|doi:|https?://", text, flags=re.I)
-        )
+        links = len(re.findall(r"doi\.org|doi:|https?://", text, flags=re.I))
 
         return numbered >= 3 or links >= 3
 
     @staticmethod
-    def _sample_across(
-        chunks: List[Dict],
-        max_chunks: int
-    ) -> List[Dict]:
+    def _sample_across(chunks: List[Dict], max_chunks: int) -> List[Dict]:
         """
         Opening chunks, the last chunk, and evenly spaced chunks
         in between, returned in reading order.
@@ -338,9 +273,6 @@ class Retriever:
             span = len(chunks) - 1 - opening
 
             for step in range(1, remaining + 1):
-                picked.add(
-                    opening
-                    + round(step * span / (remaining + 1))
-                )
+                picked.add(opening + round(step * span / (remaining + 1)))
 
         return [chunks[index] for index in sorted(picked)]

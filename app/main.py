@@ -24,8 +24,7 @@ from edge.rate_limiter import check_rate_limit
 from edge.auth import verify_api_key
 
 logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s | %(levelname)s | %(message)s"
+    level=logging.INFO, format="%(asctime)s | %(levelname)s | %(message)s"
 )
 
 logger = logging.getLogger(__name__)
@@ -46,8 +45,7 @@ async def lifespan(app: FastAPI):
 CORS_ALLOW_ORIGINS = [
     origin.strip()
     for origin in os.getenv(
-        "CORS_ALLOW_ORIGINS",
-        "http://localhost:5173,http://127.0.0.1:5173"
+        "CORS_ALLOW_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173"
     ).split(",")
     if origin.strip()
 ]
@@ -56,7 +54,7 @@ app = FastAPI(
     title="Auto-Analyst",
     description="Document question answering with claim verification",
     version="1.0.0",
-    lifespan=lifespan
+    lifespan=lifespan,
 )
 
 app.add_middleware(
@@ -70,10 +68,7 @@ app.add_middleware(
 
 @app.get("/")
 async def root():
-    return {
-        "message": "Auto-Analyst API is running",
-        "status": "healthy"
-    }
+    return {"message": "Auto-Analyst API is running", "status": "healthy"}
 
 
 # The rate limiter and the API-key check run before every gateway route.
@@ -81,8 +76,5 @@ app.include_router(
     gateway_router,
     prefix="/api/v1",
     tags=["Gateway"],
-    dependencies=[
-        Depends(check_rate_limit),
-        Depends(verify_api_key)
-    ]
+    dependencies=[Depends(check_rate_limit), Depends(verify_api_key)],
 )

@@ -77,8 +77,7 @@ class PlannerAgent:
         query_lower = query.lower().strip()
 
         if any(
-            re.search(pattern, query_lower)
-            for pattern in cls.OVERVIEW_PATTERNS
+            re.search(pattern, query_lower) for pattern in cls.OVERVIEW_PATTERNS
         ) or (
             re.search(cls.DOCUMENT_REFERENCE, query_lower)
             and re.search(cls.BROAD_INTENT, query_lower)
@@ -98,5 +97,5 @@ class PlannerAgent:
             "original_query": query,
             "query_type": query_type,
             "retrieval_strategy": retrieval_strategy,
-            "planning_strategy": "rule_based"
+            "planning_strategy": "rule_based",
         }

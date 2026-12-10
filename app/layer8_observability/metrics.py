@@ -36,10 +36,7 @@ class MetricsCollector:
 
         self.end_time = time.time()
 
-    def start_step(
-        self,
-        step_name: str
-    ):
+    def start_step(self, step_name: str):
         """
         Start timing a pipeline step.
 
@@ -50,16 +47,12 @@ class MetricsCollector:
         """
 
         entry = self.step_timings.setdefault(
-            step_name,
-            {"duration_seconds": 0.0, "runs": 0}
+            step_name, {"duration_seconds": 0.0, "runs": 0}
         )
 
         entry["start"] = time.time()
 
-    def stop_step(
-        self,
-        step_name: str
-    ):
+    def stop_step(self, step_name: str):
         """Stop timing a pipeline step."""
 
         entry = self.step_timings.get(step_name)
@@ -72,114 +65,62 @@ class MetricsCollector:
         entry["runs"] += 1
 
         entry["duration_seconds"] = round(
-            entry["duration_seconds"]
-            + entry["end"] - entry["start"],
-            3
+            entry["duration_seconds"] + entry["end"] - entry["start"], 3
         )
 
-    def add_event(
-        self,
-        event_name: str,
-        metadata: Dict[str, Any] = None
-    ):
+    def add_event(self, event_name: str, metadata: Dict[str, Any] = None):
         """Record pipeline event."""
 
-        self.pipeline_events.append({
-            "event": event_name,
-            "timestamp":
-                datetime.now()
-                .isoformat(),
-            "metadata":
-                metadata or {}
-        })
+        self.pipeline_events.append(
+            {
+                "event": event_name,
+                "timestamp": datetime.now().isoformat(),
+                "metadata": metadata or {},
+            }
+        )
 
-    def get_execution_time(
-        self
-    ) -> float:
+    def get_execution_time(self) -> float:
         """Calculate total pipeline time."""
 
-        if (
-            self.start_time is None
-            or self.end_time is None
-        ):
+        if self.start_time is None or self.end_time is None:
             return 0.0
 
-        execution_time = (
-            self.end_time
-            - self.start_time
-        )
+        execution_time = self.end_time - self.start_time
 
-        return round(
-            execution_time,
-            3
-        )
+        return round(execution_time, 3)
 
     @staticmethod
-    def calculate_throughput(
-        token_count: int,
-        execution_time: float
-    ) -> float:
+    def calculate_throughput(token_count: int, execution_time: float) -> float:
         """Estimate tokens/sec."""
 
         if execution_time <= 0:
             return 0.0
 
-        return round(
-            token_count
-            / execution_time,
-            2
-        )
+        return round(token_count / execution_time, 2)
 
     @staticmethod
     def calculate_reliability(
-        retry_count: int,
-        hallucination_risk: str,
-        verification_score: float
+        retry_count: int, hallucination_risk: str, verification_score: float
     ) -> float:
         """Calculate pipeline reliability."""
 
-        retry_penalty = min(
-            retry_count * 0.1,
-            0.5
+        retry_penalty = min(retry_count * 0.1, 0.5)
+
+        hallucination_penalty = {"low": 0.0, "medium": 0.2, "high": 0.5}.get(
+            hallucination_risk, 0.5
         )
 
-        hallucination_penalty = {
-            "low": 0.0,
-            "medium": 0.2,
-            "high": 0.5
-        }.get(
-            hallucination_risk,
-            0.5
-        )
+        reliability = verification_score - retry_penalty - hallucination_penalty
 
-        reliability = (
-            verification_score
-            - retry_penalty
-            - hallucination_penalty
-        )
+        reliability = max(0.0, min(reliability, 1.0))
 
-        reliability = max(
-            0.0,
-            min(reliability, 1.0)
-        )
-
-        return round(
-            reliability,
-            2
-        )
+        return round(reliability, 2)
 
     @staticmethod
-    def estimate_resource_usage(
-        execution_time: float,
-        retry_count: int
-    ) -> str:
+    def estimate_resource_usage(execution_time: float, retry_count: int) -> str:
         """Estimate resource usage level."""
 
-        score = (
-            execution_time
-            +
-            (retry_count * 2)
-        )
+        score = execution_time + (retry_count * 2)
 
         if score < 5:
             return "low"
@@ -196,7 +137,7 @@ class MetricsCollector:
         verification_score: float,
         confidence_score: float,
         hallucination_risk: str = "low",
-        token_count: int = 0
+        token_count: int = 0,
     ) -> Dict[str, Any]:
         """
         Generate the run metrics payload.
@@ -205,87 +146,44 @@ class MetricsCollector:
         is "low", "medium" or "high"; `token_count` is an estimate.
         """
 
-        execution_time = (
-            self.get_execution_time()
+        execution_time = self.get_execution_time()
+
+        throughput = self.calculate_throughput(token_count, execution_time)
+
+        reliability_score = self.calculate_reliability(
+            retry_count=retry_count,
+            hallucination_risk=hallucination_risk,
+            verification_score=verification_score,
         )
 
-        throughput = (
-            self.calculate_throughput(
-                token_count,
-                execution_time
-            )
+        resource_usage = self.estimate_resource_usage(
+            execution_time=execution_time, retry_count=retry_count
         )
 
-        reliability_score = (
-            self.calculate_reliability(
-                retry_count=retry_count,
-                hallucination_risk=(
-                    hallucination_risk
-                ),
-                verification_score=(
-                    verification_score
-                )
-            )
-        )
+        success = final_status == "success"
 
-        resource_usage = (
-            self.estimate_resource_usage(
-                execution_time=(
-                    execution_time
-                ),
-                retry_count=retry_count
-            )
-        )
-
-        success = (
-            final_status == "success"
-        )
-
-        if (
-            success
-            and confidence_score >= 0.8
-            and hallucination_risk == "low"
-        ):
+        if success and confidence_score >= 0.8 and hallucination_risk == "low":
             pipeline_health = "healthy"
 
         elif success:
-            pipeline_health = (
-                "warning"
-            )
+            pipeline_health = "warning"
 
         else:
-            pipeline_health = (
-                "critical"
-            )
+            pipeline_health = "critical"
 
         return {
-            "timestamp":
-                datetime.now()
-                .isoformat(),
-            "pipeline_health":
-                pipeline_health,
-            "execution_time_seconds":
-                execution_time,
-            "retry_count":
-                retry_count,
-            "pipeline_success":
-                success,
-            "final_status":
-                final_status,
-            "verification_score":
-                verification_score,
-            "confidence_score":
-                confidence_score,
-            "hallucination_risk":
-                hallucination_risk,
-            "reliability_score":
-                reliability_score,
-            "throughput_tokens_per_second":
-                throughput,
-            "resource_usage":
-                resource_usage,
-            "step_timings":
-                self.step_timings,
-            "pipeline_events":
-                self.pipeline_events
+            "timestamp": datetime.now().isoformat(),
+            "pipeline_health": pipeline_health,
+            "execution_time_seconds": execution_time,
+            "retry_count": retry_count,
+            "pipeline_success": success,
+            "final_status": final_status,
+            "verification_score": verification_score,
+            "confidence_score": confidence_score,
+            "hallucination_risk": hallucination_risk,
+            "reliability_score": reliability_score,
+            "throughput_tokens_per_second": throughput,
+            "resource_usage": resource_usage,
+            "step_timings": self.step_timings,
+            "pipeline_events": self.pipeline_events,
         }

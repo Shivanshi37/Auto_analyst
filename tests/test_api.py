@@ -26,12 +26,16 @@ def client(vector_store, monkeypatch):
 
 
 def upload(client, name, content=POLICY.encode()):
-    return client.post("/api/v1/upload", headers=HEADERS, files={"file": (name, content)})
+    return client.post(
+        "/api/v1/upload", headers=HEADERS, files={"file": (name, content)}
+    )
 
 
 def test_requests_without_a_key_are_rejected(client):
     assert client.get("/api/v1/health").status_code == 401
-    assert client.get("/api/v1/health", headers={"x-api-key": "wrong"}).status_code == 403
+    assert (
+        client.get("/api/v1/health", headers={"x-api-key": "wrong"}).status_code == 403
+    )
     assert client.get("/api/v1/health", headers=HEADERS).status_code == 200
 
 
@@ -72,11 +76,14 @@ def test_path_traversal_file_name_stays_in_upload_folder(client):
     assert not (UPLOAD_DIR.parent.parent / "escaped.txt").exists()
 
 
-@pytest.mark.parametrize("name, expected", [
-    ("../../etc/passwd.txt", "passwd.txt"),
-    ("..\\..\\windows\\notes.txt", "notes.txt"),
-    ("my report (final).pdf", "my report _final_.pdf"),
-])
+@pytest.mark.parametrize(
+    "name, expected",
+    [
+        ("../../etc/passwd.txt", "passwd.txt"),
+        ("..\\..\\windows\\notes.txt", "notes.txt"),
+        ("my report (final).pdf", "my report _final_.pdf"),
+    ],
+)
 def test_safe_upload_name(name, expected):
     from edge.gateway import safe_upload_name
 

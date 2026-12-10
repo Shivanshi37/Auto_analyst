@@ -10,9 +10,7 @@ import numpy as np
 
 from typing import List, Dict, Optional
 
-from app.layer3_rag.chroma_client import (
-    ChromaClientManager
-)
+from app.layer3_rag.chroma_client import ChromaClientManager
 
 logger = logging.getLogger(__name__)
 
@@ -20,31 +18,21 @@ logger = logging.getLogger(__name__)
 class ChromaVectorStore:
     """Stores embeddings and runs similarity search on one collection."""
 
-    def __init__(
-        self,
-        collection_name: str = "auto_analyst"
-    ):
+    def __init__(self, collection_name: str = "auto_analyst"):
         """Connect to the given collection."""
 
-        logger.info(
-            f"Initializing vector store: "
-            f"{collection_name}"
-        )
+        logger.info(f"Initializing vector store: " f"{collection_name}")
 
         client_manager = ChromaClientManager()
 
-        self.collection = (
-            client_manager.get_collection(
-                collection_name
-            )
-        )
+        self.collection = client_manager.get_collection(collection_name)
 
     def add_documents(
         self,
         documents: List[str],
         embeddings: List[List[float]],
         ids: List[str],
-        metadatas: Optional[List[Dict]] = None
+        metadatas: Optional[List[Dict]] = None,
     ):
         """
         Store documents with their embeddings.
@@ -53,121 +41,66 @@ class ChromaVectorStore:
         dict per document, e.g. {"source": "report.pdf", "page": 4}.
         """
 
-        if not (
-            len(documents)
-            == len(embeddings)
-            == len(ids)
-        ):
-            raise ValueError(
-                "documents, embeddings, and ids "
-                "must have same length"
-            )
+        if not (len(documents) == len(embeddings) == len(ids)):
+            raise ValueError("documents, embeddings, and ids " "must have same length")
 
-        logger.info(
-            f"Adding {len(documents)} "
-            f"documents to vector store"
-        )
+        logger.info(f"Adding {len(documents)} " f"documents to vector store")
 
         try:
             self.collection.add(
-                documents=documents,
-                embeddings=embeddings,
-                ids=ids,
-                metadatas=metadatas
+                documents=documents, embeddings=embeddings, ids=ids, metadatas=metadatas
             )
 
-            logger.info(
-                "Documents added successfully"
-            )
+            logger.info("Documents added successfully")
 
         except Exception as error:
-            logger.error(
-                f"Failed to add documents: "
-                f"{error}"
-            )
+            logger.error(f"Failed to add documents: " f"{error}")
 
             raise
 
-    def search(
-        self,
-        query_embedding: List[float],
-        top_k: int = 3
-    ) -> List[Dict]:
+    def search(self, query_embedding: List[float], top_k: int = 3) -> List[Dict]:
         """Return the `top_k` chunks most similar to the query embedding."""
 
-        logger.info(
-            f"Performing vector search | "
-            f"top_k={top_k}"
-        )
+        logger.info(f"Performing vector search | " f"top_k={top_k}")
 
         try:
             results = self.collection.query(
-                query_embeddings=[
-                    query_embedding
-                ],
-                n_results=top_k
+                query_embeddings=[query_embedding], n_results=top_k
             )
 
             formatted_results = []
 
-            documents = results.get(
-                "documents",
-                [[]]
-            )[0]
+            documents = results.get("documents", [[]])[0]
 
-            ids = results.get(
-                "ids",
-                [[]]
-            )[0]
+            ids = results.get("ids", [[]])[0]
 
-            distances = results.get(
-                "distances",
-                [[]]
-            )[0]
+            distances = results.get("distances", [[]])[0]
 
-            metadatas = results.get(
-                "metadatas",
-                [[]]
-            )[0]
+            metadatas = results.get("metadatas", [[]])[0]
 
             for index in range(len(documents)):
-                formatted_results.append({
-                    "id": ids[index],
-                    "document": documents[index],
-                    "distance": distances[index],
-                    # The collection uses cosine distance,
-                    # so similarity = 1 - distance.
-                    "score": round(
-                        1.0 - float(distances[index]),
-                        4
-                    ),
-                    "metadata": (
-                        metadatas[index]
-                        if metadatas
-                        else None
-                    )
-                })
+                formatted_results.append(
+                    {
+                        "id": ids[index],
+                        "document": documents[index],
+                        "distance": distances[index],
+                        # The collection uses cosine distance,
+                        # so similarity = 1 - distance.
+                        "score": round(1.0 - float(distances[index]), 4),
+                        "metadata": (metadatas[index] if metadatas else None),
+                    }
+                )
 
-            logger.info(
-                f"Retrieved "
-                f"{len(formatted_results)} "
-                f"documents"
-            )
+            logger.info(f"Retrieved " f"{len(formatted_results)} " f"documents")
 
             return formatted_results
 
         except Exception as error:
-            logger.error(
-                f"Vector search failed: "
-                f"{error}"
-            )
+            logger.error(f"Vector search failed: " f"{error}")
 
             raise
 
-    def delete_by_source(
-        self,
-        source: str
-    ) -> None:
+    def delete_by_source(self, source: str) -> None:
         """
         Remove every chunk that came from one source file.
 
@@ -175,9 +108,7 @@ class ChromaVectorStore:
         same document twice does not leave duplicate chunks.
         """
 
-        self.collection.delete(
-            where={"source": source}
-        )
+        self.collection.delete(where={"source": source})
 
     def list_sources(self) -> Dict[str, Dict]:
         """
@@ -188,9 +119,7 @@ class ChromaVectorStore:
         times were recorded.
         """
 
-        metadatas = self.collection.get(
-            include=["metadatas"]
-        )["metadatas"]
+        metadatas = self.collection.get(include=["metadatas"])["metadatas"]
 
         sources: Dict[str, Dict] = {}
 
@@ -199,16 +128,12 @@ class ChromaVectorStore:
 
             source = metadata.get("source", "unknown")
 
-            entry = sources.setdefault(
-                source,
-                {"chunks": 0, "uploaded_at": 0.0}
-            )
+            entry = sources.setdefault(source, {"chunks": 0, "uploaded_at": 0.0})
 
             entry["chunks"] += 1
 
             entry["uploaded_at"] = max(
-                entry["uploaded_at"],
-                float(metadata.get("uploaded_at") or 0.0)
+                entry["uploaded_at"], float(metadata.get("uploaded_at") or 0.0)
             )
 
         return sources
@@ -221,9 +146,7 @@ class ChromaVectorStore:
         all chunks.
         """
 
-        results = self.collection.get(
-            include=["documents", "metadatas"]
-        )
+        results = self.collection.get(include=["documents", "metadatas"])
 
         return [
             {
@@ -231,12 +154,10 @@ class ChromaVectorStore:
                 "document": document,
                 "distance": None,
                 "score": None,
-                "metadata": metadata
+                "metadata": metadata,
             }
             for chunk_id, document, metadata in zip(
-                results["ids"],
-                results["documents"],
-                results["metadatas"]
+                results["ids"], results["documents"], results["metadatas"]
             )
         ]
 
@@ -246,9 +167,7 @@ class ChromaVectorStore:
         return self.collection.get(include=[])["ids"]
 
     def similarities(
-        self,
-        query_embedding: List[float],
-        ids: List[str]
+        self, query_embedding: List[float], ids: List[str]
     ) -> Dict[str, float]:
         """
         Cosine similarity between the query and the given chunks.
@@ -260,10 +179,7 @@ class ChromaVectorStore:
         if not ids:
             return {}
 
-        results = self.collection.get(
-            ids=ids,
-            include=["embeddings"]
-        )
+        results = self.collection.get(ids=ids, include=["embeddings"])
 
         query = np.asarray(query_embedding, dtype=float)
 
@@ -271,25 +187,16 @@ class ChromaVectorStore:
 
         scores: Dict[str, float] = {}
 
-        for chunk_id, embedding in zip(
-            results["ids"],
-            results["embeddings"]
-        ):
+        for chunk_id, embedding in zip(results["ids"], results["embeddings"]):
             vector = np.asarray(embedding, dtype=float)
 
             norm = float(np.linalg.norm(vector)) or 1.0
 
-            scores[chunk_id] = round(
-                float(query @ vector) / (query_norm * norm),
-                4
-            )
+            scores[chunk_id] = round(float(query @ vector) / (query_norm * norm), 4)
 
         return scores
 
-    def get_document_chunks(
-        self,
-        source: str
-    ) -> List[Dict]:
+    def get_document_chunks(self, source: str) -> List[Dict]:
         """
         Return all chunks of one document in reading order.
 
@@ -298,8 +205,7 @@ class ChromaVectorStore:
         """
 
         results = self.collection.get(
-            where={"source": source},
-            include=["documents", "metadatas"]
+            where={"source": source}, include=["documents", "metadatas"]
         )
 
         chunks = [
@@ -308,20 +214,15 @@ class ChromaVectorStore:
                 "document": document,
                 "distance": None,
                 "score": None,
-                "metadata": metadata
+                "metadata": metadata,
             }
             for chunk_id, document, metadata in zip(
-                results["ids"],
-                results["documents"],
-                results["metadatas"]
+                results["ids"], results["documents"], results["metadatas"]
             )
         ]
 
         chunks.sort(
-            key=lambda chunk: (
-                (chunk["metadata"] or {})
-                .get("chunk_number", 0)
-            )
+            key=lambda chunk: ((chunk["metadata"] or {}).get("chunk_number", 0))
         )
 
         return chunks

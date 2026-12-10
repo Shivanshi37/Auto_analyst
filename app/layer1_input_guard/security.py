@@ -53,21 +53,15 @@ class SecurityGuard:
 
         for pattern in cls.BLOCKED_PATTERNS:
             if re.search(pattern, normalized_query):
-                logger.warning(
-                    f"Blocked suspicious query | "
-                    f"Pattern={pattern}"
-                )
+                logger.warning(f"Blocked suspicious query | " f"Pattern={pattern}")
 
                 # The response does not say which pattern matched.
                 raise HTTPException(
                     status_code=403,
                     detail={
                         "status": "blocked",
-                        "message": (
-                            "Potential malicious "
-                            "content detected."
-                        )
-                    }
+                        "message": ("Potential malicious " "content detected."),
+                    },
                 )
 
         return True

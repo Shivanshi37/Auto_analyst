@@ -29,6 +29,7 @@ class RecordingRetriever:
 
     def __init__(self):
         from app.layer3_rag.layer3a_retriever import Retriever
+
         self._retriever = Retriever()
         self.top_k_calls = []
 
@@ -126,18 +127,26 @@ def test_exhausted_retries_return_the_answer_unapproved(pipeline):
 
 
 def test_honest_not_found_answer_is_not_retried(pipeline):
-    llm = FakeLLM(["I could not find sufficient information in the retrieved documents."])
+    llm = FakeLLM(
+        ["I could not find sufficient information in the retrieved documents."]
+    )
 
-    result = pipeline(llm).execute("What is the CEO's salary?", verification_mode="hard")
+    result = pipeline(llm).execute(
+        "What is the CEO's salary?", verification_mode="hard"
+    )
 
     assert len(llm.calls) == 1
     assert result["metrics_result"]["retry_count"] == 0
 
 
 def test_honest_not_found_answer_is_not_scored_as_a_hallucination(pipeline):
-    llm = FakeLLM(["I could not find sufficient information in the retrieved documents."])
+    llm = FakeLLM(
+        ["I could not find sufficient information in the retrieved documents."]
+    )
 
-    result = pipeline(llm).execute("What is the CEO's salary?", verification_mode="hard")
+    result = pipeline(llm).execute(
+        "What is the CEO's salary?", verification_mode="hard"
+    )
 
     decision = result["final_decision"]
 
@@ -156,9 +165,13 @@ def test_honest_not_found_answer_is_not_scored_as_a_hallucination(pipeline):
 
 
 def test_verification_is_skipped_for_a_not_found_answer(pipeline):
-    llm = FakeLLM(["I could not find sufficient information in the retrieved documents."])
+    llm = FakeLLM(
+        ["I could not find sufficient information in the retrieved documents."]
+    )
 
-    result = pipeline(llm).execute("What is the CEO's salary?", verification_mode="hard")
+    result = pipeline(llm).execute(
+        "What is the CEO's salary?", verification_mode="hard"
+    )
 
     assert "verification_completed" not in result["execution_trace"]
     assert result["execution_trace"][-1] == "no_answer_returned"
@@ -168,7 +181,9 @@ def test_verification_is_skipped_for_a_not_found_answer(pipeline):
 def test_llm_outage_fails_once_without_an_answer(pipeline):
     llm = FakeLLM(error=LLMError("provider down"))
 
-    result = pipeline(llm).execute("How long do refunds take?", verification_mode="hard")
+    result = pipeline(llm).execute(
+        "How long do refunds take?", verification_mode="hard"
+    )
 
     assert result["status"] == "failed"
     assert "provider down" in result["message"]
@@ -206,8 +221,7 @@ def test_history_reaches_the_llm(pipeline):
 
 def test_graph_has_the_retry_loop(vector_store):
     edges = {
-        (edge.source, edge.target)
-        for edge in Orchestrator().graph.get_graph().edges
+        (edge.source, edge.target) for edge in Orchestrator().graph.get_graph().edges
     }
 
     # A rejected answer goes back to retrieval; an accepted one ends.

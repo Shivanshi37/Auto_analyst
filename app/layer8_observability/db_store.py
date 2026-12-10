@@ -28,23 +28,15 @@ class DatabaseStore:
 
         # The logs folder is not in version control, so it may
         # not exist on a fresh clone.
-        os.makedirs(
-            os.path.dirname(self.DATABASE_PATH),
-            exist_ok=True
-        )
+        os.makedirs(os.path.dirname(self.DATABASE_PATH), exist_ok=True)
 
         # Requests run in worker threads and share this connection,
         # so every transaction takes the lock.
         self._lock = threading.RLock()
 
-        self.connection = sqlite3.connect(
-            self.DATABASE_PATH,
-            check_same_thread=False
-        )
+        self.connection = sqlite3.connect(self.DATABASE_PATH, check_same_thread=False)
 
-        self.connection.row_factory = (
-            sqlite3.Row
-        )
+        self.connection.row_factory = sqlite3.Row
 
         self.cursor = self.connection.cursor()
 
@@ -67,7 +59,8 @@ class DatabaseStore:
         """Create database schema."""
 
         with self.transaction():
-            self.cursor.execute("""
+            self.cursor.execute(
+                """
             CREATE TABLE IF NOT EXISTS executions (
 
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -98,9 +91,11 @@ class DatabaseStore:
 
                 created_at TIMESTAMP
             )
-            """)
+            """
+            )
 
-            self.cursor.execute("""
+            self.cursor.execute(
+                """
             CREATE TABLE IF NOT EXISTS metrics (
 
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -113,9 +108,11 @@ class DatabaseStore:
 
                 created_at TIMESTAMP
             )
-            """)
+            """
+            )
 
-            self.cursor.execute("""
+            self.cursor.execute(
+                """
             CREATE TABLE IF NOT EXISTS events (
 
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -128,9 +125,11 @@ class DatabaseStore:
 
                 created_at TIMESTAMP
             )
-            """)
+            """
+            )
 
-            self.cursor.execute("""
+            self.cursor.execute(
+                """
             CREATE TABLE IF NOT EXISTS errors (
 
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -145,7 +144,8 @@ class DatabaseStore:
 
                 created_at TIMESTAMP
             )
-            """)
+            """
+            )
 
     def save_execution(
         self,
@@ -153,7 +153,7 @@ class DatabaseStore:
         query: str,
         generated_response: str,
         metrics: Dict[str, Any],
-        provider: str = "unknown"
+        provider: str = "unknown",
     ):
         """Save pipeline execution."""
 
@@ -184,56 +184,29 @@ class DatabaseStore:
                 query_id,
                 query,
                 generated_response,
-                metrics.get(
-                    "final_status"
-                ),
-                metrics.get(
-                    "confidence_score"
-                ),
-                metrics.get(
-                    "verification_score"
-                ),
-                metrics.get(
-                    "hallucination_risk"
-                ),
-                metrics.get(
-                    "reliability_score"
-                ),
-                metrics.get(
-                    "execution_time_seconds"
-                ),
-                metrics.get(
-                    "retry_count"
-                ),
-                metrics.get(
-                    "pipeline_health"
-                ),
+                metrics.get("final_status"),
+                metrics.get("confidence_score"),
+                metrics.get("verification_score"),
+                metrics.get("hallucination_risk"),
+                metrics.get("reliability_score"),
+                metrics.get("execution_time_seconds"),
+                metrics.get("retry_count"),
+                metrics.get("pipeline_health"),
                 provider,
-                datetime.now()
-                .isoformat()
+                datetime.now().isoformat(),
             )
 
-            self.cursor.execute(
-                insert_query,
-                values
-            )
+            self.cursor.execute(insert_query, values)
 
-            logger.debug(
-                "Execution stored"
-            )
+            logger.debug("Execution stored")
 
-    def save_metrics(
-        self,
-        query_id: str,
-        metrics: Dict[str, Any]
-    ):
+    def save_metrics(self, query_id: str, metrics: Dict[str, Any]):
         """Save detailed metrics."""
 
         with self.transaction():
-            for key, value in (
-                metrics.items()
-            ):
-                self.cursor.execute("""
+            for key, value in metrics.items():
+                self.cursor.execute(
+                    """
                 INSERT INTO metrics (
 
                     query_id,
@@ -244,24 +217,18 @@ class DatabaseStore:
                 )
 
                 VALUES (?, ?, ?, ?)
-                """, (
-                    query_id,
-                    key,
-                    json.dumps(value),
-                    datetime.now()
-                    .isoformat()
-                ))
+                """,
+                    (query_id, key, json.dumps(value), datetime.now().isoformat()),
+                )
 
     def save_event(
-        self,
-        query_id: str,
-        event_name: str,
-        metadata: Dict[str, Any] = None
+        self, query_id: str, event_name: str, metadata: Dict[str, Any] = None
     ):
         """Save execution event."""
 
         with self.transaction():
-            self.cursor.execute("""
+            self.cursor.execute(
+                """
             INSERT INTO events (
 
                 query_id,
@@ -272,27 +239,27 @@ class DatabaseStore:
             )
 
             VALUES (?, ?, ?, ?)
-            """, (
-                query_id,
-                event_name,
-                json.dumps(
-                    metadata or {}
+            """,
+                (
+                    query_id,
+                    event_name,
+                    json.dumps(metadata or {}),
+                    datetime.now().isoformat(),
                 ),
-                datetime.now()
-                .isoformat()
-            ))
+            )
 
     def save_error(
         self,
         query_id: str,
         error_type: str,
         error_message: str,
-        traceback_data: str = ""
+        traceback_data: str = "",
     ):
         """Save structured error."""
 
         with self.transaction():
-            self.cursor.execute("""
+            self.cursor.execute(
+                """
             INSERT INTO errors (
 
                 query_id,
@@ -304,20 +271,19 @@ class DatabaseStore:
             )
 
             VALUES (?, ?, ?, ?, ?)
-            """, (
-                query_id,
-                error_type,
-                error_message,
-                traceback_data,
-                datetime.now()
-                .isoformat()
-            ))
+            """,
+                (
+                    query_id,
+                    error_type,
+                    error_message,
+                    traceback_data,
+                    datetime.now().isoformat(),
+                ),
+            )
 
     def close(self):
         """Close database connection."""
 
         self.connection.close()
 
-        logger.info(
-            "Database connection closed"
-        )
+        logger.info("Database connection closed")

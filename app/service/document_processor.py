@@ -19,19 +19,13 @@ class DocumentProcessor:
         elif file_extension == ".pdf":
             return DocumentProcessor._extract_pdf(file_path)
 
-        raise ValueError(
-            f"Unsupported file type: {file_extension}"
-        )
+        raise ValueError(f"Unsupported file type: {file_extension}")
 
     @staticmethod
     def _extract_txt(file_path: str) -> str:
         """Extract text from TXT file."""
 
-        with open(
-            file_path,
-            "r",
-            encoding="utf-8"
-        ) as file:
+        with open(file_path, "r", encoding="utf-8") as file:
             return file.read()
 
     @staticmethod
@@ -50,8 +44,6 @@ class DocumentProcessor:
                     pages.append(text)
 
             except Exception as e:
-                print(
-                    f"Failed to extract page: {e}"
-                )
+                print(f"Failed to extract page: {e}")
 
         return "\n".join(pages)

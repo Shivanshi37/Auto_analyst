@@ -25,8 +25,7 @@ EXPLANATION = (
 
 
 def build_no_answer(
-    query: str,
-    generated_response: str
+    query: str, generated_response: str
 ) -> Tuple[Dict[str, Any], Dict[str, Any]]:
     """
     Return (final_decision, confidence_result) for a no-answer reply.
@@ -48,30 +47,30 @@ def build_no_answer(
             "verification_score": None,
             "hallucination_ratio": None,
             "triangulation_score": None,
-            "strategy_passed": None
+            "strategy_passed": None,
         },
         "verification_summary": {
             "verification_passed": None,
             "verified_claims": [],
             "partially_verified_claims": [],
-            "unverified_claims": []
+            "unverified_claims": [],
         },
         "hallucination_summary": {
             "severity": None,
             "risky_patterns": [],
-            "suspicious_statistics": []
+            "suspicious_statistics": [],
         },
         "source_summary": {
             "agreement_score": None,
             "conflict_score": None,
-            "source_diversity_score": None
-        }
+            "source_diversity_score": None,
+        },
     }
 
     confidence_result = {
         "confidence_score": None,
         "trust_summary": "Not applicable: no answer was given.",
-        "calibration_analysis": {"warnings": []}
+        "calibration_analysis": {"warnings": []},
     }
 
     return final_decision, confidence_result

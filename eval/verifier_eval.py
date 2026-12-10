@@ -30,9 +30,7 @@ from app.layer5_verification.verifier import VerificationAgent  # noqa: E402
 
 
 def load_items():
-    return json.loads(
-        (Path(__file__).parent / "verifier_claims.json").read_text()
-    )
+    return json.loads((Path(__file__).parent / "verifier_claims.json").read_text())
 
 
 def report(name, predictions, labels):
@@ -45,10 +43,7 @@ def report(name, predictions, labels):
 
     recall = caught / unsupported if unsupported else 0.0
     precision = caught / flagged if flagged else 0.0
-    f1 = (
-        2 * precision * recall / (precision + recall)
-        if precision + recall else 0.0
-    )
+    f1 = 2 * precision * recall / (precision + recall) if precision + recall else 0.0
 
     print(
         f"{name:<28} accuracy {correct / len(labels):.2f}   "
@@ -94,7 +89,8 @@ def main():
         [
             VerificationAgent._verify_claim(
                 claim=claim, context=item["passage"].lower()
-            ) == "verified"
+            )
+            == "verified"
             for item in items
             for claim, _ in item["claims"]
         ],

@@ -27,7 +27,7 @@ class DecisionMaker:
         hallucination_result: Dict[str, Any],
         strategy_result: Dict[str, Any],
         triangulation_result: Dict[str, Any],
-        confidence_result: Dict[str, Any]
+        confidence_result: Dict[str, Any],
     ) -> Dict[str, Any]:
         """
         Create the final decision payload.
@@ -36,246 +36,110 @@ class DecisionMaker:
         steps. Returns the final decision object.
         """
 
-        quality_score = (
-            quality_result.get(
-                "final_quality_score",
-                0.0
-            )
-        )
+        quality_score = quality_result.get("final_quality_score", 0.0)
 
-        verification_score = (
-            verification_result.get(
-                "verification_score",
-                0.0
-            )
-        )
+        verification_score = verification_result.get("verification_score", 0.0)
 
-        hallucination_ratio = (
-            hallucination_result.get(
-                "hallucination_ratio",
-                1.0
-            )
-        )
+        hallucination_ratio = hallucination_result.get("hallucination_ratio", 1.0)
 
-        triangulation_score = (
-            triangulation_result.get(
-                "trust_score",
-                0.0
-            )
-        )
+        triangulation_score = triangulation_result.get("trust_score", 0.0)
 
-        strategy_passed = (
-            strategy_result.get(
-                "passed",
-                False
-            )
-        )
+        strategy_passed = strategy_result.get("passed", False)
 
-        strategy_score = (
-            1.0
-            if strategy_passed
-            else 0.0
-        )
+        strategy_score = 1.0 if strategy_passed else 0.0
 
         # Confidence is computed once, by ConfidenceCalculator.
         # The decision reuses that number so the score shown to the
         # user is the same one the approval was based on.
-        confidence_score = confidence_result.get(
-            "confidence_score",
-            0.0
-        )
+        confidence_score = confidence_result.get("confidence_score", 0.0)
 
-        if (
-            confidence_score
-            >= cls.HIGH_CONFIDENCE_THRESHOLD
-        ):
-            final_status = (
-                "high_confidence"
-            )
+        if confidence_score >= cls.HIGH_CONFIDENCE_THRESHOLD:
+            final_status = "high_confidence"
 
-        elif (
-            confidence_score
-            >= cls.MEDIUM_CONFIDENCE_THRESHOLD
-        ):
-            final_status = (
-                "medium_confidence"
-            )
+        elif confidence_score >= cls.MEDIUM_CONFIDENCE_THRESHOLD:
+            final_status = "medium_confidence"
 
         else:
-            final_status = (
-                "low_confidence"
-            )
+            final_status = "low_confidence"
 
-        trust_level = (
-            cls._determine_trust_level(
-                confidence_score,
-                hallucination_ratio
-            )
+        trust_level = cls._determine_trust_level(confidence_score, hallucination_ratio)
+
+        recommendation = cls._generate_recommendation(
+            strategy_result=strategy_result,
+            hallucination_result=hallucination_result,
+            confidence_score=confidence_score,
         )
 
-        recommendation = (
-            cls._generate_recommendation(
-                strategy_result=(
-                    strategy_result
-                ),
-                hallucination_result=(
-                    hallucination_result
-                ),
-                confidence_score=(
-                    confidence_score
-                )
-            )
+        risk_analysis = cls._generate_risk_analysis(
+            hallucination_result=hallucination_result,
+            verification_result=verification_result,
+            quality_result=quality_result,
         )
 
-        risk_analysis = (
-            cls._generate_risk_analysis(
-                hallucination_result=(
-                    hallucination_result
-                ),
-                verification_result=(
-                    verification_result
-                ),
-                quality_result=(
-                    quality_result
-                )
-            )
+        explainability_summary = cls._generate_explanation(
+            quality_score=quality_score,
+            verification_score=verification_score,
+            hallucination_ratio=hallucination_ratio,
+            triangulation_score=triangulation_score,
         )
 
-        explainability_summary = (
-            cls._generate_explanation(
-                quality_score=(
-                    quality_score
-                ),
-                verification_score=(
-                    verification_score
-                ),
-                hallucination_ratio=(
-                    hallucination_ratio
-                ),
-                triangulation_score=(
-                    triangulation_score
-                )
-            )
+        approved = all(
+            [strategy_passed, confidence_score >= 0.5, hallucination_ratio < 0.7]
         )
-
-        approved = all([
-            strategy_passed,
-            confidence_score >= 0.5,
-            hallucination_ratio < 0.7
-        ])
 
         return {
             "query": query,
             "approved": approved,
             "final_status": final_status,
             "trust_level": trust_level,
-            "confidence_score": (
-                confidence_score
-            ),
-            "generated_response": (
-                generated_response
-            ),
-            "recommendation": (
-                recommendation
-            ),
-            "risk_analysis": (
-                risk_analysis
-            ),
-            "explainability_summary": (
-                explainability_summary
-            ),
+            "confidence_score": (confidence_score),
+            "generated_response": (generated_response),
+            "recommendation": (recommendation),
+            "risk_analysis": (risk_analysis),
+            "explainability_summary": (explainability_summary),
             "decision_breakdown": {
-                "quality_score": (
-                    quality_score
-                ),
-                "verification_score": (
-                    verification_score
-                ),
-                "hallucination_ratio": (
-                    hallucination_ratio
-                ),
-                "triangulation_score": (
-                    triangulation_score
-                ),
-                "strategy_passed": (
-                    strategy_passed
-                )
+                "quality_score": (quality_score),
+                "verification_score": (verification_score),
+                "hallucination_ratio": (hallucination_ratio),
+                "triangulation_score": (triangulation_score),
+                "strategy_passed": (strategy_passed),
             },
             "verification_summary": {
-                "verification_passed":
-                    verification_result.get(
-                        "verification_passed",
-                        False
-                    ),
-                "verified_claims":
-                    verification_result.get(
-                        "verified_claims",
-                        []
-                    ),
-                "partially_verified_claims":
-                    verification_result.get(
-                        "partially_verified_claims",
-                        []
-                    ),
-                "unverified_claims":
-                    verification_result.get(
-                        "unverified_claims",
-                        []
-                    )
+                "verification_passed": verification_result.get(
+                    "verification_passed", False
+                ),
+                "verified_claims": verification_result.get("verified_claims", []),
+                "partially_verified_claims": verification_result.get(
+                    "partially_verified_claims", []
+                ),
+                "unverified_claims": verification_result.get("unverified_claims", []),
             },
             "hallucination_summary": {
-                "severity":
-                    hallucination_result.get(
-                        "severity",
-                        "unknown"
-                    ),
-                "risky_patterns":
-                    hallucination_result.get(
-                        "risky_patterns",
-                        []
-                    ),
-                "suspicious_statistics":
-                    hallucination_result.get(
-                        "suspicious_statistics",
-                        []
-                    )
+                "severity": hallucination_result.get("severity", "unknown"),
+                "risky_patterns": hallucination_result.get("risky_patterns", []),
+                "suspicious_statistics": hallucination_result.get(
+                    "suspicious_statistics", []
+                ),
             },
             "source_summary": {
-                "agreement_score":
-                    triangulation_result.get(
-                        "agreement_score",
-                        0.0
-                    ),
-                "conflict_score":
-                    triangulation_result.get(
-                        "conflict_score",
-                        0.0
-                    ),
-                "source_diversity_score":
-                    triangulation_result.get(
-                        "source_diversity_score",
-                        0.0
-                    )
-            }
+                "agreement_score": triangulation_result.get("agreement_score", 0.0),
+                "conflict_score": triangulation_result.get("conflict_score", 0.0),
+                "source_diversity_score": triangulation_result.get(
+                    "source_diversity_score", 0.0
+                ),
+            },
         }
 
     @staticmethod
     def _determine_trust_level(
-        confidence_score: float,
-        hallucination_ratio: float
+        confidence_score: float, hallucination_ratio: float
     ) -> str:
         """Determine overall trust level."""
 
-        if (
-            confidence_score >= 0.85
-            and hallucination_ratio < 0.2
-        ):
+        if confidence_score >= 0.85 and hallucination_ratio < 0.2:
             return "high_trust"
 
-        elif (
-            confidence_score >= 0.60
-            and hallucination_ratio < 0.5
-        ):
+        elif confidence_score >= 0.60 and hallucination_ratio < 0.5:
             return "moderate_trust"
 
         return "low_trust"
@@ -284,29 +148,17 @@ class DecisionMaker:
     def _generate_recommendation(
         strategy_result: Dict[str, Any],
         hallucination_result: Dict[str, Any],
-        confidence_score: float
+        confidence_score: float,
     ) -> str:
         """Generate final recommendation."""
 
-        hallucination_severity = (
-            hallucination_result.get(
-                "severity",
-                "low"
-            )
-        )
+        hallucination_severity = hallucination_result.get("severity", "low")
 
-        strategy_status = (
-            strategy_result.get(
-                "status",
-                "unknown"
-            )
-        )
+        strategy_status = strategy_result.get("status", "unknown")
 
         if strategy_status == "rejected":
             return (
-                "Response failed verification "
-                "checks. Human review "
-                "recommended."
+                "Response failed verification " "checks. Human review " "recommended."
             )
 
         if hallucination_severity == "high":
@@ -330,41 +182,21 @@ class DecisionMaker:
                 "reviewed for critical use."
             )
 
-        return (
-            "Low confidence response. "
-            "Additional verification "
-            "recommended."
-        )
+        return "Low confidence response. " "Additional verification " "recommended."
 
     @staticmethod
     def _generate_risk_analysis(
         hallucination_result: Dict[str, Any],
         verification_result: Dict[str, Any],
-        quality_result: Dict[str, Any]
+        quality_result: Dict[str, Any],
     ) -> Dict[str, Any]:
         """Generate structured risk summary."""
 
         return {
-            "hallucination_risk":
-                hallucination_result.get(
-                    "severity",
-                    "unknown"
-                ),
-            "verification_confidence":
-                verification_result.get(
-                    "confidence",
-                    "low"
-                ),
-            "quality_status":
-                quality_result.get(
-                    "status",
-                    "unknown"
-                ),
-            "requires_regeneration":
-                quality_result.get(
-                    "requires_regeneration",
-                    False
-                )
+            "hallucination_risk": hallucination_result.get("severity", "unknown"),
+            "verification_confidence": verification_result.get("confidence", "low"),
+            "quality_status": quality_result.get("status", "unknown"),
+            "requires_regeneration": quality_result.get("requires_regeneration", False),
         }
 
     @staticmethod
@@ -372,7 +204,7 @@ class DecisionMaker:
         quality_score: float,
         verification_score: float,
         hallucination_ratio: float,
-        triangulation_score: float
+        triangulation_score: float,
     ) -> str:
         """Create human-readable explanation."""
 

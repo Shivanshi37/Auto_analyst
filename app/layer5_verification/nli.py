@@ -28,8 +28,7 @@ logger = logging.getLogger(__name__)
 # claim word for word; eval/verifier_eval.py measures the difference.
 # It has two labels: entailment / not_entailment.
 NLI_MODEL_NAME = os.getenv(
-    "NLI_MODEL",
-    "MoritzLaurer/DeBERTa-v3-base-mnli-fever-docnli-ling-2c"
+    "NLI_MODEL", "MoritzLaurer/DeBERTa-v3-base-mnli-fever-docnli-ling-2c"
 )
 
 # Note: 8-bit dynamic quantization was tried to speed this up on CPU.
@@ -47,25 +46,17 @@ class NLIModel:
 
         logger.info("Loading NLI model: %s", model_name)
 
-        self.model = CrossEncoder(
-            model_name,
-            device="cpu",
-            max_length=512
-        )
+        self.model = CrossEncoder(model_name, device="cpu", max_length=512)
 
         # The label order differs between NLI models, so read it
         # from the model instead of assuming it.
         id2label = self.model.model.config.id2label
 
         self.label_index: Dict[str, int] = {
-            label.lower(): int(index)
-            for index, label in id2label.items()
+            label.lower(): int(index) for index, label in id2label.items()
         }
 
-    def score(
-        self,
-        pairs: List[Tuple[str, str]]
-    ) -> List[Dict[str, float]]:
+    def score(self, pairs: List[Tuple[str, str]]) -> List[Dict[str, float]]:
         """
         Score (premise, hypothesis) pairs.
 
@@ -77,17 +68,11 @@ class NLIModel:
             return []
 
         probabilities = self.model.predict(
-            pairs,
-            apply_softmax=True,
-            batch_size=8,
-            show_progress_bar=False
+            pairs, apply_softmax=True, batch_size=8, show_progress_bar=False
         )
 
         return [
-            {
-                label: float(row[index])
-                for label, index in self.label_index.items()
-            }
+            {label: float(row[index]) for label, index in self.label_index.items()}
             for row in probabilities
         ]
 

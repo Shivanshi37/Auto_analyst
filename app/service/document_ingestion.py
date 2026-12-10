@@ -12,21 +12,13 @@ import uuid
 import logging
 from typing import Dict, List
 
-from app.service.document_processor import (
-    DocumentProcessor
-)
+from app.service.document_processor import DocumentProcessor
 
-from app.utils.text_splitter import (
-    TextSplitter
-)
+from app.utils.text_splitter import TextSplitter
 
-from app.layer3_rag.embeddings import (
-    get_embedding_model
-)
+from app.layer3_rag.embeddings import get_embedding_model
 
-from app.layer3_rag.vector_store import (
-    ChromaVectorStore
-)
+from app.layer3_rag.vector_store import ChromaVectorStore
 
 logger = logging.getLogger(__name__)
 
@@ -46,54 +38,32 @@ class DocumentIngestionService:
 
         self.vector_store = ChromaVectorStore()
 
-    def ingest(
-        self,
-        file_path: str
-    ) -> Dict:
+    def ingest(self, file_path: str) -> Dict:
         """
         Ingest one file: extract, chunk, embed and store.
 
         Returns a dict of ingestion statistics.
         """
 
-        logger.info(
-            f"Starting ingestion: {file_path}"
-        )
+        logger.info(f"Starting ingestion: {file_path}")
 
-        text = DocumentProcessor.extract_text(
-            file_path
-        )
+        text = DocumentProcessor.extract_text(file_path)
 
         if not text.strip():
-            raise ValueError(
-                "No text extracted from document."
-            )
+            raise ValueError("No text extracted from document.")
 
         chunks = TextSplitter.split_text(
-            text,
-            chunk_size=self.CHUNK_SIZE,
-            overlap=self.CHUNK_OVERLAP
+            text, chunk_size=self.CHUNK_SIZE, overlap=self.CHUNK_OVERLAP
         )
 
         if not chunks:
-            raise ValueError(
-                "No chunks generated."
-            )
+            raise ValueError("No chunks generated.")
 
-        logger.info(
-            f"Generated {len(chunks)} chunks."
-        )
+        logger.info(f"Generated {len(chunks)} chunks.")
 
-        embeddings = (
-            self.embedding_model.generate_embeddings(
-                chunks
-            )
-        )
+        embeddings = self.embedding_model.generate_embeddings(chunks)
 
-        ids = [
-            str(uuid.uuid4())
-            for _ in chunks
-        ]
+        ids = [str(uuid.uuid4()) for _ in chunks]
 
         # The source is the file name, not the server path:
         # it is shown to users and used to group chunks by document.
@@ -107,31 +77,26 @@ class DocumentIngestionService:
         uploaded_at = time.time()
 
         for index in range(len(chunks)):
-            metadatas.append({
-                "source": source,
-                # Lets "summarise this document" pick the most
-                # recently uploaded file.
-                "uploaded_at": uploaded_at,
-                "chunk_number": index,
-                "total_chunks": len(chunks)
-            })
+            metadatas.append(
+                {
+                    "source": source,
+                    # Lets "summarise this document" pick the most
+                    # recently uploaded file.
+                    "uploaded_at": uploaded_at,
+                    "chunk_number": index,
+                    "total_chunks": len(chunks),
+                }
+            )
 
         self.vector_store.add_documents(
-            documents=chunks,
-            embeddings=embeddings,
-            ids=ids,
-            metadatas=metadatas
+            documents=chunks, embeddings=embeddings, ids=ids, metadatas=metadatas
         )
 
-        logger.info(
-            "Document stored successfully."
-        )
+        logger.info("Document stored successfully.")
 
         return {
             "status": "success",
             "file_path": file_path,
             "chunks": len(chunks),
-            "message": (
-                "Document successfully indexed."
-            )
+            "message": ("Document successfully indexed."),
         }

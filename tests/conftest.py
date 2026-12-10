@@ -108,16 +108,17 @@ class FakeNLIModel:
             premise_words = set(re.findall(r"[a-z0-9]+", premise.lower()))
             claim_words = re.findall(r"[a-z0-9]+", hypothesis.lower())
 
-            overlap = (
-                sum(word in premise_words for word in claim_words)
-                / max(len(claim_words), 1)
+            overlap = sum(word in premise_words for word in claim_words) / max(
+                len(claim_words), 1
             )
 
-            results.append({
-                "entailment": overlap,
-                "contradiction": 0.0,
-                "neutral": 1.0 - overlap,
-            })
+            results.append(
+                {
+                    "entailment": overlap,
+                    "contradiction": 0.0,
+                    "neutral": 1.0 - overlap,
+                }
+            )
 
         return results
 

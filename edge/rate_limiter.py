@@ -21,11 +21,7 @@ class RateLimiter:
     a request once max_requests of them fall inside the window.
     """
 
-    def __init__(
-        self,
-        max_requests: int = 10,
-        window_seconds: int = 60
-    ):
+    def __init__(self, max_requests: int = 10, window_seconds: int = 60):
         """Set the request limit and the window length in seconds."""
 
         self.max_requests = max_requests
@@ -60,9 +56,7 @@ class RateLimiter:
                 self.request_logs[client_id] = []
 
             if len(self.request_logs[client_id]) >= self.max_requests:
-                logger.warning(
-                    f"Rate limit exceeded for client={client_id}"
-                )
+                logger.warning(f"Rate limit exceeded for client={client_id}")
 
                 return False
 
@@ -71,10 +65,7 @@ class RateLimiter:
             return True
 
 
-rate_limiter = RateLimiter(
-    max_requests=10,
-    window_seconds=60
-)
+rate_limiter = RateLimiter(max_requests=10, window_seconds=60)
 
 
 async def check_rate_limit(request: Request):
@@ -84,11 +75,7 @@ async def check_rate_limit(request: Request):
     # entry of x-forwarded-for.
     forwarded = request.headers.get("x-forwarded-for")
 
-    client_ip = (
-        forwarded.split(",")[0]
-        if forwarded
-        else request.client.host
-    )
+    client_ip = forwarded.split(",")[0] if forwarded else request.client.host
 
     allowed = rate_limiter.is_allowed(client_ip)
 
@@ -99,8 +86,8 @@ async def check_rate_limit(request: Request):
                 "status": "error",
                 "message": "Rate limit exceeded",
                 "allowed_requests": rate_limiter.max_requests,
-                "window_seconds": rate_limiter.window_seconds
-            }
+                "window_seconds": rate_limiter.window_seconds,
+            },
         )
 
     return True

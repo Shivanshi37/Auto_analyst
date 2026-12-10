@@ -47,24 +47,13 @@ from app.layer4_critic.critic import CriticAgent
 from app.layer4_critic.quality_scorer import QualityScorer
 
 from app.layer5_verification.verifier import VerificationAgent
-from app.layer5_verification.hallucination_detector import (
-    HallucinationDetector
-)
-from app.layer5_verification.source_triangulator import (
-    SourceTriangulator
-)
-from app.layer5_verification.verification_strategy import (
-    VerificationStrategy
-)
+from app.layer5_verification.hallucination_detector import HallucinationDetector
+from app.layer5_verification.source_triangulator import SourceTriangulator
+from app.layer5_verification.verification_strategy import VerificationStrategy
 
 from app.layer7_decision.decision_maker import DecisionMaker
-from app.layer7_decision.confidence_calculator import (
-    ConfidenceCalculator
-)
-from app.layer7_decision.no_answer import (
-    build_no_answer,
-    clear_answer_metrics
-)
+from app.layer7_decision.confidence_calculator import ConfidenceCalculator
+from app.layer7_decision.no_answer import build_no_answer, clear_answer_metrics
 
 from app.layer8_observability.logger import PipelineLogger
 from app.layer8_observability.metrics import MetricsCollector
@@ -185,23 +174,17 @@ class Orchestrator:
         graph.add_conditional_edges(
             "retrieve",
             self._after_retrieve,
-            {
-                "generate": "generate",
-                "no_answer": "no_answer",
-                "stop": END
-            }
+            {"generate": "generate", "no_answer": "no_answer", "stop": END},
         )
 
         graph.add_conditional_edges(
-            "generate",
-            self._after_generate,
-            {"critique": "critique", "stop": END}
+            "generate", self._after_generate, {"critique": "critique", "stop": END}
         )
 
         graph.add_conditional_edges(
             "critique",
             self._after_critique,
-            {"verify": "verify", "no_answer": "no_answer"}
+            {"verify": "verify", "no_answer": "no_answer"},
         )
 
         graph.add_edge("no_answer", END)
@@ -209,9 +192,7 @@ class Orchestrator:
         graph.add_edge("verify", "assess")
 
         graph.add_conditional_edges(
-            "assess",
-            self._after_assess,
-            {"retry": "widen_search", "decide": "decide"}
+            "assess", self._after_assess, {"retry": "widen_search", "decide": "decide"}
         )
 
         # The loop: a retry goes back to retrieval.
@@ -222,42 +203,24 @@ class Orchestrator:
         return graph.compile()
 
     # Nodes
-    def _plan(
-        self,
-        state: PipelineState,
-        config: RunnableConfig
-    ) -> dict:
+    def _plan(self, state: PipelineState, config: RunnableConfig) -> dict:
         """Choose how to retrieve for this question."""
 
         with _timed(config, "planning"):
             plan = PlannerAgent.generate_plan(state["query"])
 
-        return {
-            "plan": plan,
-            "execution_trace": ["planning_completed"]
-        }
+        return {"plan": plan, "execution_trace": ["planning_completed"]}
 
-    def _retrieve(
-        self,
-        state: PipelineState,
-        config: RunnableConfig
-    ) -> dict:
+    def _retrieve(self, state: PipelineState, config: RunnableConfig) -> dict:
         """Fetch chunks and build the context for the generator."""
 
         query = state["query"]
 
         top_k = self.TOP_K_SCHEDULE[
-            min(
-                state["retry_count"],
-                len(self.TOP_K_SCHEDULE) - 1
-            )
+            min(state["retry_count"], len(self.TOP_K_SCHEDULE) - 1)
         ]
 
-        logger.info(
-            "Pipeline attempt %s | top_k=%s",
-            state["retry_count"] + 1,
-            top_k
-        )
+        logger.info("Pipeline attempt %s | top_k=%s", state["retry_count"] + 1, top_k)
 
         with _timed(config, "retrieval"):
             # The plan decides how to retrieve: whole-document
@@ -270,34 +233,22 @@ class Orchestrator:
                 # A summary needs more context than a single fact,
                 # so it starts wider.
                 top_k = min(
-                    top_k + self.OVERVIEW_EXTRA_CHUNKS,
-                    self.OVERVIEW_MAX_CHUNKS
+                    top_k + self.OVERVIEW_EXTRA_CHUNKS, self.OVERVIEW_MAX_CHUNKS
                 )
 
-                results = self.retriever.retrieve_overview(
-                    query,
-                    max_chunks=top_k
-                )
+                results = self.retriever.retrieve_overview(query, max_chunks=top_k)
 
             else:
-                results = self.retriever.retrieve(
-                    query,
-                    top_k=top_k
-                )
+                results = self.retriever.retrieve(query, top_k=top_k)
 
         if not results:
-            config["configurable"]["metrics"].add_event(
-                "empty_retrieval"
-            )
+            config["configurable"]["metrics"].add_event("empty_retrieval")
 
             if not self.vector_store.chunk_ids():
                 # Nothing is indexed. Retrying cannot change that.
                 return {
                     "retrieval_results": [],
-                    "error": (
-                        "No documents are indexed. "
-                        "Upload a document first."
-                    )
+                    "error": ("No documents are indexed. " "Upload a document first."),
                 }
 
             # Documents exist but none is about the question. That
@@ -307,48 +258,29 @@ class Orchestrator:
                 "top_k": top_k,
                 "retrieval_results": [],
                 "nothing_relevant": True,
-                "generated_response": (
-                    Generator.INSUFFICIENT_CONTEXT_MESSAGE
-                ),
-                "execution_trace": state["execution_trace"] + [
-                    "retrieval_completed"
-                ]
+                "generated_response": (Generator.INSUFFICIENT_CONTEXT_MESSAGE),
+                "execution_trace": state["execution_trace"] + ["retrieval_completed"],
             }
 
-        scores = [
-            item["score"]
-            for item in results
-            if item.get("score") is not None
-        ]
+        scores = [item["score"] for item in results if item.get("score") is not None]
 
         with _timed(config, "context_builder"):
             context = ContextBuilder.build_context(
-                results,
-                max_context_chars=(
-                    self.CONTEXT_CHARS_PER_CHUNK * top_k
-                )
+                results, max_context_chars=(self.CONTEXT_CHARS_PER_CHUNK * top_k)
             )
 
         return {
             "top_k": top_k,
             "retrieval_results": results,
             "average_retrieval_score": (
-                round(sum(scores) / len(scores), 4)
-                if scores
-                else None
+                round(sum(scores) / len(scores), 4) if scores else None
             ),
             "context": context,
-            "execution_trace": state["execution_trace"] + [
-                "retrieval_completed",
-                "context_built"
-            ]
+            "execution_trace": state["execution_trace"]
+            + ["retrieval_completed", "context_built"],
         }
 
-    def _generate(
-        self,
-        state: PipelineState,
-        config: RunnableConfig
-    ) -> dict:
+    def _generate(self, state: PipelineState, config: RunnableConfig) -> dict:
         """Write the answer from the retrieved context."""
 
         try:
@@ -356,45 +288,37 @@ class Orchestrator:
                 response = self.generator.generate(
                     query=state["query"],
                     context=state["context"],
-                    history=state["history"]
+                    history=state["history"],
                 )
 
         except LLMError as error:
             # The LLM client already retried with backoff. Running
             # the pipeline again would only multiply provider calls.
             config["configurable"]["metrics"].add_event(
-                "llm_error",
-                {"error": str(error)}
+                "llm_error", {"error": str(error)}
             )
 
             PipelineLogger.log_error(
                 query_id=config["configurable"]["query_id"],
                 error=error,
-                context={"query": state["query"]}
+                context={"query": state["query"]},
             )
 
             return {"error": str(error)}
 
         return {
             "generated_response": response,
-            "execution_trace": state["execution_trace"] + [
-                "generation_completed"
-            ]
+            "execution_trace": state["execution_trace"] + ["generation_completed"],
         }
 
-    def _critique(
-        self,
-        state: PipelineState,
-        config: RunnableConfig
-    ) -> dict:
+    def _critique(self, state: PipelineState, config: RunnableConfig) -> dict:
         """Rule-based critique and quality score."""
 
         response = state["generated_response"]
 
         with _timed(config, "critic"):
             critic_result = CriticAgent.evaluate(
-                query=state["query"],
-                response=response
+                query=state["query"], response=response
             )
 
         average_score = state["average_retrieval_score"]
@@ -403,30 +327,20 @@ class Orchestrator:
             quality_result = QualityScorer.calculate_score(
                 critic_result=critic_result,
                 response=response,
-                retrieved_docs_count=len(
-                    state["retrieval_results"]
-                ),
+                retrieved_docs_count=len(state["retrieval_results"]),
                 average_retrieval_score=(
-                    average_score
-                    if average_score is not None
-                    else 1.0
-                )
+                    average_score if average_score is not None else 1.0
+                ),
             )
 
         return {
             "critic_result": critic_result,
             "quality_result": quality_result,
-            "execution_trace": state["execution_trace"] + [
-                "critic_completed",
-                "quality_scored"
-            ]
+            "execution_trace": state["execution_trace"]
+            + ["critic_completed", "quality_scored"],
         }
 
-    def _verify(
-        self,
-        state: PipelineState,
-        config: RunnableConfig
-    ) -> dict:
+    def _verify(self, state: PipelineState, config: RunnableConfig) -> dict:
         """Check each sentence of the answer against the sources."""
 
         response = state["generated_response"]
@@ -437,23 +351,17 @@ class Orchestrator:
             verification_result = VerificationAgent.verify(
                 response=response,
                 retrieved_context=state["context"],
-                context_chunks=[
-                    item["document"] for item in results
-                ]
+                context_chunks=[item["document"] for item in results],
             )
 
         with _timed(config, "hallucination_detection"):
             hallucination_result = HallucinationDetector.detect(
                 response=response,
-                verified_claims=verification_result.get(
-                    "verified_claims", []
-                ),
-                unverified_claims=verification_result.get(
-                    "unverified_claims", []
-                ),
+                verified_claims=verification_result.get("verified_claims", []),
+                unverified_claims=verification_result.get("unverified_claims", []),
                 partially_verified_claims=verification_result.get(
                     "partially_verified_claims", []
-                )
+                ),
             )
 
         with _timed(config, "triangulation"):
@@ -464,9 +372,8 @@ class Orchestrator:
                     {
                         "text": item["document"],
                         "source": (
-                            (item.get("metadata") or {})
-                            .get("source", "unknown")
-                        )
+                            (item.get("metadata") or {}).get("source", "unknown")
+                        ),
                     }
                     for item in results
                 ]
@@ -476,18 +383,15 @@ class Orchestrator:
             "verification_result": verification_result,
             "hallucination_result": hallucination_result,
             "triangulation_result": triangulation_result,
-            "execution_trace": state["execution_trace"] + [
+            "execution_trace": state["execution_trace"]
+            + [
                 "verification_completed",
                 "hallucination_checked",
-                "triangulation_completed"
-            ]
+                "triangulation_completed",
+            ],
         }
 
-    def _assess(
-        self,
-        state: PipelineState,
-        config: RunnableConfig
-    ) -> dict:
+    def _assess(self, state: PipelineState, config: RunnableConfig) -> dict:
         """Apply the verification mode and decide whether to retry."""
 
         critic_result = state["critic_result"]
@@ -497,7 +401,7 @@ class Orchestrator:
         with _timed(config, "verification_strategy"):
             strategy_result = VerificationStrategy.evaluate(
                 verification_result=state["verification_result"],
-                mode=state["verification_mode"]
+                mode=state["verification_mode"],
             )
 
         with _timed(config, "confidence_calculation"):
@@ -507,33 +411,21 @@ class Orchestrator:
                 hallucination_result=hallucination_result,
                 triangulation_result=state["triangulation_result"],
                 strategy_result=strategy_result,
-                average_retrieval_score=(
-                    state["average_retrieval_score"]
-                )
+                average_retrieval_score=(state["average_retrieval_score"]),
             )
 
-        strategy_retry = strategy_result.get(
-            "retry_recommended", False
-        )
+        strategy_retry = strategy_result.get("retry_recommended", False)
 
-        critic_retry = critic_result.get(
-            "needs_more_research", False
-        )
+        critic_retry = critic_result.get("needs_more_research", False)
 
-        hallucination_high = (
-            hallucination_result.get("severity") == "high"
-        )
+        hallucination_high = hallucination_result.get("severity") == "high"
 
         # An honest "the documents do not cover this" is a valid
         # final answer; retrying it wastes LLM calls.
-        insufficient_context = critic_result.get(
-            "insufficient_context", False
-        )
+        insufficient_context = critic_result.get("insufficient_context", False)
 
         wants_retry = (
-            strategy_retry
-            or critic_retry
-            or hallucination_high
+            strategy_retry or critic_retry or hallucination_high
         ) and not insufficient_context
 
         if wants_retry and state["retry_count"] < self.MAX_RETRIES:
@@ -544,20 +436,16 @@ class Orchestrator:
                     "strategy_retry": strategy_retry,
                     "critic_retry": critic_retry,
                     "hallucination_high": hallucination_high,
-                    "hallucination_severity": (
-                        hallucination_result.get("severity")
-                    )
-                }
+                    "hallucination_severity": (hallucination_result.get("severity")),
+                },
             )
 
         return {
             "strategy_result": strategy_result,
             "confidence_result": confidence_result,
             "wants_retry": wants_retry,
-            "execution_trace": state["execution_trace"] + [
-                "strategy_completed",
-                "confidence_calculated"
-            ]
+            "execution_trace": state["execution_trace"]
+            + ["strategy_completed", "confidence_calculated"],
         }
 
     def _widen_search(self, state: PipelineState) -> dict:
@@ -567,14 +455,10 @@ class Orchestrator:
             "retry_count": state["retry_count"] + 1,
             # The trace describes the attempt that produced the
             # answer, so it starts again (planning is not repeated).
-            "execution_trace": ["planning_completed"]
+            "execution_trace": ["planning_completed"],
         }
 
-    def _decide(
-        self,
-        state: PipelineState,
-        config: RunnableConfig
-    ) -> dict:
+    def _decide(self, state: PipelineState, config: RunnableConfig) -> dict:
         """Approve or reject the answer."""
 
         with _timed(config, "decision_making"):
@@ -586,14 +470,12 @@ class Orchestrator:
                 hallucination_result=state["hallucination_result"],
                 strategy_result=state["strategy_result"],
                 triangulation_result=state["triangulation_result"],
-                confidence_result=state["confidence_result"]
+                confidence_result=state["confidence_result"],
             )
 
         return {
             "final_decision": final_decision,
-            "execution_trace": state["execution_trace"] + [
-                "decision_completed"
-            ]
+            "execution_trace": state["execution_trace"] + ["decision_completed"],
         }
 
     def _no_answer(self, state: PipelineState) -> dict:
@@ -605,16 +487,13 @@ class Orchestrator:
         """
 
         final_decision, confidence_result = build_no_answer(
-            query=state["query"],
-            generated_response=state["generated_response"]
+            query=state["query"], generated_response=state["generated_response"]
         )
 
         return {
             "final_decision": final_decision,
             "confidence_result": confidence_result,
-            "execution_trace": state["execution_trace"] + [
-                "no_answer_returned"
-            ]
+            "execution_trace": state["execution_trace"] + ["no_answer_returned"],
         }
 
     # Routing (conditional edges)
@@ -643,10 +522,7 @@ class Orchestrator:
         # On the last attempt the answer is returned anyway, marked
         # as not approved by the decision step, instead of being
         # discarded.
-        if (
-            state["wants_retry"]
-            and state["retry_count"] < self.MAX_RETRIES
-        ):
+        if state["wants_retry"] and state["retry_count"] < self.MAX_RETRIES:
             return "retry"
 
         return "decide"
@@ -655,7 +531,7 @@ class Orchestrator:
         self,
         query: str,
         verification_mode: str = "balanced",
-        messages: Optional[List[dict]] = None
+        messages: Optional[List[dict]] = None,
     ) -> Dict[str, Any]:
         """Run the graph for one question."""
 
@@ -666,8 +542,7 @@ class Orchestrator:
         metrics.start_timer()
 
         metrics.add_event(
-            "pipeline_started",
-            {"query": query, "provider": self.provider}
+            "pipeline_started", {"query": query, "provider": self.provider}
         )
 
         initial_state: PipelineState = {
@@ -676,16 +551,12 @@ class Orchestrator:
             # Conversation history as plain dicts (the gateway
             # passes pydantic models).
             "history": [
-                (
-                    message
-                    if isinstance(message, dict)
-                    else message.model_dump()
-                )
+                (message if isinstance(message, dict) else message.model_dump())
                 for message in (messages or [])
             ],
             "retry_count": 0,
             "execution_trace": [],
-            "error": None
+            "error": None,
         }
 
         try:
@@ -693,55 +564,39 @@ class Orchestrator:
                 initial_state,
                 config={
                     "recursion_limit": self.RECURSION_LIMIT,
-                    "configurable": {
-                        "metrics": metrics,
-                        "query_id": query_id
-                    }
-                }
+                    "configurable": {"metrics": metrics, "query_id": query_id},
+                },
             )
 
         except Exception as error:
             # A bug or an infrastructure failure inside a node.
-            metrics.add_event(
-                "pipeline_error",
-                {"error": str(error)}
-            )
+            metrics.add_event("pipeline_error", {"error": str(error)})
 
             PipelineLogger.log_error(
-                query_id=query_id,
-                error=error,
-                context={"query": query}
+                query_id=query_id, error=error, context={"query": query}
             )
 
             self.db_store.save_error(
                 query_id=query_id,
                 error_type=type(error).__name__,
                 error_message=str(error),
-                traceback_data=traceback.format_exc()
+                traceback_data=traceback.format_exc(),
             )
 
             logger.error("Pipeline error: %s", error)
 
-            return self._failure(
-                query_id, metrics, 0, str(error)
-            )
+            return self._failure(query_id, metrics, 0, str(error))
 
         if state.get("error"):
             return self._failure(
-                query_id,
-                metrics,
-                state["retry_count"],
-                state["error"]
+                query_id, metrics, state["retry_count"], state["error"]
             )
 
         return self._success(query_id, metrics, state)
 
     # Responses
     def _success(
-        self,
-        query_id: str,
-        metrics: MetricsCollector,
-        state: PipelineState
+        self, query_id: str, metrics: MetricsCollector, state: PipelineState
     ) -> Dict[str, Any]:
         metrics.stop_timer()
 
@@ -756,17 +611,16 @@ class Orchestrator:
         metrics_result = metrics.generate_metrics(
             retry_count=state["retry_count"],
             final_status="success",
-            verification_score=state.get(
-                "verification_result", {}
-            ).get("verification_score", 0.0),
-            confidence_score=(
-                state["confidence_result"].get("confidence_score")
-                or 0.0
+            verification_score=state.get("verification_result", {}).get(
+                "verification_score", 0.0
             ),
-            hallucination_risk=state.get(
-                "hallucination_result", {}
-            ).get("severity", "low"),
-            token_count=len(response.split())
+            confidence_score=(
+                state["confidence_result"].get("confidence_score") or 0.0
+            ),
+            hallucination_risk=state.get("hallucination_result", {}).get(
+                "severity", "low"
+            ),
+            token_count=len(response.split()),
         )
 
         if not answered:
@@ -776,16 +630,10 @@ class Orchestrator:
         # the caller can see what the answer was based on.
         retrieved_sources = [
             {
-                "source": (
-                    (item.get("metadata") or {})
-                    .get("source", "unknown")
-                ),
-                "chunk_number": (
-                    (item.get("metadata") or {})
-                    .get("chunk_number")
-                ),
+                "source": ((item.get("metadata") or {}).get("source", "unknown")),
+                "chunk_number": ((item.get("metadata") or {}).get("chunk_number")),
                 "score": item.get("score"),
-                "text": item["document"]
+                "text": item["document"],
             }
             for item in results
         ]
@@ -795,9 +643,7 @@ class Orchestrator:
             "provider": self.provider,
             "query": state["query"],
             "plan": plan,
-            "retrieved_documents": [
-                item["document"] for item in results
-            ],
+            "retrieved_documents": [item["document"] for item in results],
             "retrieved_sources": retrieved_sources,
             "top_k": state["top_k"],
             "retrieval_strategy": plan.get("retrieval_strategy"),
@@ -811,31 +657,22 @@ class Orchestrator:
             "confidence_result": state["confidence_result"],
             "metrics_result": metrics_result,
             "final_decision": state["final_decision"],
-            "execution_trace": state["execution_trace"]
+            "execution_trace": state["execution_trace"],
         }
 
-        PipelineLogger.log_execution(
-            query_id=query_id,
-            log_data=execution_payload
-        )
+        PipelineLogger.log_execution(query_id=query_id, log_data=execution_payload)
 
         self.db_store.save_execution(
             query_id=query_id,
             query=state["query"],
             generated_response=response,
             metrics=metrics_result,
-            provider=self.provider
+            provider=self.provider,
         )
 
-        self.db_store.save_metrics(
-            query_id=query_id,
-            metrics=metrics_result
-        )
+        self.db_store.save_metrics(query_id=query_id, metrics=metrics_result)
 
-        TraceExporter.export_trace(
-            query_id=query_id,
-            trace_data=execution_payload
-        )
+        TraceExporter.export_trace(query_id=query_id, trace_data=execution_payload)
 
         metrics.add_event("pipeline_completed")
 
@@ -847,25 +684,19 @@ class Orchestrator:
             "metrics_result": metrics_result,
             "retrieved_sources": retrieved_sources,
             "retrieval_strategy": plan.get("retrieval_strategy"),
-            "execution_trace": state["execution_trace"]
+            "execution_trace": state["execution_trace"],
         }
 
     @staticmethod
     def _failure(
-        query_id: str,
-        metrics: MetricsCollector,
-        retry_count: int,
-        message: str
+        query_id: str, metrics: MetricsCollector, retry_count: int, message: str
     ) -> Dict[str, Any]:
         metrics.stop_timer()
 
         return {
             "status": "failed",
             "query_id": query_id,
-            "message": (
-                message
-                or "Pipeline failed after maximum retries."
-            ),
+            "message": (message or "Pipeline failed after maximum retries."),
             "retry_count": retry_count,
             "last_error": message,
             "metrics_result": metrics.generate_metrics(
@@ -873,6 +704,6 @@ class Orchestrator:
                 final_status="failed",
                 verification_score=0.0,
                 confidence_score=0.0,
-                hallucination_risk="high"
-            )
+                hallucination_risk="high",
+            ),
         }
