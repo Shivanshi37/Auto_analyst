@@ -470,8 +470,3 @@ for each answer. It only calls the API above. See
 4. Streaming responses and a LangGraph checkpointer for conversation
    history.
 
----
-
-## License
-
-[MIT](LICENSE)
